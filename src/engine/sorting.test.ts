@@ -100,11 +100,56 @@ test("recognized salary overrides learned spending when Salary is selected", () 
   assert.deepEqual(sortPayments([salary], { categories: all, learned }), [salaryResult]);
 });
 
-test("a recognized salary sender can override learned spending without a salary word in the purpose", () => {
+test("a recognized salary sender still follows learned spending without a salary word in the purpose", () => {
   const payment = { ...unlabelledSalary, counterparty: "Landesamt für Finanzen Musterland" };
   const learned = learn({}, { ...payment, amount: -8.25 }, "eating-out");
-  assert.deepEqual(sortPayments([payment], { categories: all, learned }), [salaryResult]);
-  assert.deepEqual(sortPayments([payment], { categories: withoutSalary, learned }), [unsorted]);
+  assert.equal(starterCategory(payment, all), "salary");
+  for (const categories of [all, withoutSalary]) {
+    assert.deepEqual(sortPayments([payment], { categories, learned }), [lunchResult]);
+  }
+});
+
+for (const [counterparty, description, categoryId] of [
+  ["Landesamt für Finanzen", "Beihilfe 12.03.2026", "health"],
+  ["Stadtwerke Musterstadt", "EEG-Vergütung 03/2026", "utilities"],
+  ["Beispiel GmbH", "Vergütung Fahrtkosten", "work"],
+  ["Fiktivbüro GmbH", "Rückzahlung Honorar Rechnung 123", "health"],
+  ["Fiktivmöbel GmbH", "Gutschrift Bezüge Sofa", "household"],
+  ["Fiktivstelle", "Besoldung", "work"],
+  ["Fiktiv Gehalt GmbH", "Monatszahlung", "work"],
+  ["Landesamt für Finanzen", "Gehaltsnachweis", "work"],
+  ["Landesamt für Finanzen", "Beihilfe EREF: GEHALT", "health"],
+] as const) {
+  test(`learned ${categoryId} wins for ${counterparty} | ${description}`, () => {
+    const payment = { counterparty, description, amount: 24.65 };
+    const learned = learn({}, payment, categoryId);
+    assert.equal(starterCategory(payment, all), "salary");
+    for (const categories of [all, withoutSalary]) {
+      assert.deepEqual(sortPayments([payment], { categories, learned }), [{ categoryId, source: "learned" }]);
+    }
+  });
+}
+
+test("every clear salary word works in the purpose and the booking text", () => {
+  const learned = learn({}, lunch, "eating-out");
+  const words = ["gehalt", "gehaltszahlung", "lohn", "lohnzahlung", "nettolohn", "nettogehalt",
+    "lohnabrechnung", "gehaltsabrechnung", "entgeltabrechnung", "aushilfslohn",
+    "ausbildungsvergütung", "verdienstabrechnung", "arbeitsentgelt"];
+  for (const word of words) {
+    const purpose = `Gutschrift: ${word.toUpperCase()} 03/2026`;
+    const payments = [{ ...salary, description: purpose }, { ...salary, description: undefined, bookingText: purpose }];
+    assert.deepEqual(sortPayments(payments, { categories: all, learned }), [salaryResult, salaryResult], word);
+    assert.deepEqual(sortPayments(payments, { categories: withoutSalary, learned }), [unsorted, unsorted], word);
+  }
+  const payment = { ...unlabelledSalary, counterparty: "Landesamt für Finanzen", bookingText: "Gehalt" };
+  assert.deepEqual(sortPayments([payment], { categories: all, learned: learn({}, payment, "work") }), [salaryResult]);
+});
+
+test("clear salary wording still needs a Salary match from the starter list", () => {
+  const payment = { ...salary, counterparty: "Familienkasse Musterstadt" };
+  assert.equal(starterCategory(payment, all), "kindergeld");
+  assert.deepEqual(sortPayments([payment], { categories: all, learned: learn({}, payment, "health") }),
+    [{ categoryId: "health", source: "learned" }]);
 });
 
 test("recognized salary is unsorted when Salary is not selected", () => {
@@ -137,7 +182,7 @@ test("whole and partial shop refunds, interest, tax refunds and buy-back refunds
 
 test("reimbursement wording blocks the Salary override even with a salary word", () => {
   const learned = learn({}, lunch, "work");
-  const reimbursements = ["Reisekostenerstattung", "Erstattung", "Auslagenersatz", "Spesen", "Reisekosten",
+  const reimbursements = ["Reisekostenerstattung", "Erstattung", "Auslagenersatz", "Spesen", "Reisekosten", "Fahrtkosten",
     "Refund", "Reimbursement", "Expenses", "Teilerstattung"];
   for (const word of reimbursements) {
     const payment = { ...salary, description: `${word} laut Gehaltsabrechnung` };
@@ -148,6 +193,12 @@ test("reimbursement wording blocks the Salary override even with a salary word",
   }
   const bookingText = { ...salary, bookingText: "REISEKOSTEN" };
   assert.deepEqual(sortPayments([bookingText], { categories: all, learned }), [{ categoryId: "work", source: "learned" }]);
+});
+
+test("a reimbursement word inside a reference code leaves the Salary override active", () => {
+  const payment = { ...salary, description: "Gehaltsabrechnung EREF: SPESEN-12" };
+  const learned = learn({}, lunch, "work");
+  assert.deepEqual(sortPayments([payment], { categories: all, learned }), [salaryResult]);
 });
 
 test("reimbursement word fragments inside unrelated words leave the Salary override active", () => {
@@ -165,7 +216,7 @@ test("Salary keeps chosen custom, income and transfer rules for credits", () => 
 });
 
 test("learned Salary is ignored for debits and learned Parents & family still applies", () => {
-  const payments = [lunch, { ...lunch, description: "Überweisung" }];
+  const payments = [lunch, { ...lunch, description: "Gehalt zurückgezahlt" }];
   assert.deepEqual(sortPayments(payments, { categories: all, learned: learn({}, salary, "salary") }),
     [{ categoryId: "eating-out", source: "starter" }, unsorted]);
   assert.deepEqual(sortPayments(payments, { categories: all, learned: learn({}, salary, "parents-family") }),

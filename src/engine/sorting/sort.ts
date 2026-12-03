@@ -10,8 +10,19 @@ export type Learned = Readonly<Record<string, string>>;
 export type SortResult = { categoryId: string | null; source: "structural" | "learned" | "starter" | null };
 
 const defaultSpending = new Set(DEFAULT_CATEGORIES.filter((category) => category.kind === "spend").map((category) => category.id));
+// A subset of the starter Salary rules with clear payroll meaning in the payment purpose.
+const clearSalaryWords = new Set([
+  "gehalt", "gehaltszahlung", "lohn", "lohnzahlung", "nettolohn", "nettogehalt",
+  "lohnabrechnung", "gehaltsabrechnung", "entgeltabrechnung", "aushilfslohn",
+  "ausbildungsverguetung", "verdienstabrechnung", "arbeitsentgelt",
+]);
 // Erstattung can be inside a compound such as Kostenerstattungsbetrag.
-const reimbursementWord = /^(?:\p{L}*erstattung|auslagen|spesen|reisekosten|refund|reimbursement|expenses)/u;
+const reimbursementWord = /^(?:\p{L}*erstattung|auslagen|spesen|reisekosten|fahrtkosten|refund|reimbursement|expenses)/u;
+function hasClearSalaryWord(payment: SortingPayment): boolean {
+  return [payment.description, payment.bookingText]
+    .some((text) => text && shopWords(withoutShopReferences(text)).some((word) => clearSalaryWords.has(word)));
+}
+
 function mentionsReimbursement(payment: SortingPayment): boolean {
   return [payment.counterparty, payment.description, payment.bookingText]
     .some((text) => text && shopWords(withoutShopReferences(text)).some((word) => reimbursementWord.test(word)));
@@ -61,11 +72,13 @@ export function sortPayments(payments: readonly TransferPayment[], options: {
     const remembered = !key ? null : Object.hasOwn(learned, key) ? learned[key]
       : rememberedShops.get(identities.get(key)!);
     const amount = payment.amount ?? 0;
+    // Payments out to a name learned as Salary fall through to the built-in list and other fallbacks,
+    // so salary paid back stays out of Salary.
     const outgoingSalary = remembered === "salary" && Number.isFinite(amount) && amount < 0;
     if (remembered && allowed.has(remembered) && !outgoingSalary) {
       // Only default spending categories have a known spending kind here. Custom categories keep their priority.
       // Check the full starter list so a recognized salary still surfaces when Salary is disabled.
-      if (!bankCategory && Number.isFinite(amount) && amount > 0 && defaultSpending.has(remembered)
+      if (!bankCategory && Number.isFinite(amount) && amount > 0 && defaultSpending.has(remembered) && hasClearSalaryWord(payment)
         && starterCategory(payment, allStarterCategories, towns) === "salary" && !mentionsReimbursement(payment)) {
         return allowed.has("salary") ? { categoryId: "salary", source: "starter" } : { categoryId: null, source: null };
       }
