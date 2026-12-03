@@ -54,6 +54,17 @@ test("Trade Republic interest and dividends sort as income using both export var
   assert.equal(payment("interest").amount, 3.25);
 });
 
+for (const type of ["interest", "dividend"]) {
+  test(`a learned Trade Republic ${type} category wins over the booking type`, () => {
+    const income = payment(type);
+    const learned = learn({}, income, "other-income");
+    for (const chosen of [categories, categories.filter((c) => c.id !== "interest-dividends")]) {
+      assert.deepEqual(sortPayments([income], { categories: chosen, learned }),
+        [{ categoryId: "other-income", source: "learned" }]);
+    }
+  });
+}
+
 test("Trade Republic card MCCs fill gaps before the local list and after learned and known shops", () => {
   const card = payment("grocery");
   const expected = [

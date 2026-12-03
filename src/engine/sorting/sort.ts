@@ -8,7 +8,7 @@ import { DEFAULT_CATEGORIES, BUILT_IN_CATEGORIES } from "../categories.js";
 import { tradeRepublicCardCategory, tradeRepublicCategory, tradeRepublicRow } from "./trade-republic.js";
 export type Learned = Readonly<Record<string, string>>;
 export type SortResult = { categoryId: string | null; source: "structural" | "learned" | "starter" | null };
-// Bank types and own transfers take precedence over merchant rules, which start with the person's learned choices.
+// Bank trades, fees and own transfers take precedence over merchant rules. A learned choice can override bank income.
 // Pass all of the person's payments: the transfer rules look across them.
 export function sortPayments(payments: readonly TransferPayment[], options: {
   categories: readonly { id: string }[]; learned?: Learned; localPlaces?: LocalPlacesInput | boolean;
@@ -39,10 +39,12 @@ export function sortPayments(payments: readonly TransferPayment[], options: {
   return payments.map((payment, index) => {
     const bankRow = tradeRepublicRow(payment.raw);
     const bankCategory = tradeRepublicCategory(bankRow);
-    // Bank booking types describe the movement itself. A security's name can also be a learned shop.
+    // A trade or fee can name a shop the person has learned. The booking type identifies the movement.
     // The phone reserves the structural source for own transfers.
-    if (bankCategory) return allowed.has(bankCategory) ? { categoryId: bankCategory, source: "starter" } : { categoryId: null, source: null };
-    if (transfers[index]) return { categoryId: OWN_TRANSFERS, source: "structural" };
+    if (bankCategory && bankCategory !== "interest-dividends") {
+      return allowed.has(bankCategory) ? { categoryId: bankCategory, source: "starter" } : { categoryId: null, source: null };
+    }
+    if (!bankCategory && transfers[index]) return { categoryId: OWN_TRANSFERS, source: "structural" };
     if (bankCategory === null) return { categoryId: null, source: null };
     const key = keys[index];
     // An exact rule, even for a removed category, blocks fallback to somebody else's choice at this shop.
@@ -52,7 +54,7 @@ export function sortPayments(payments: readonly TransferPayment[], options: {
     // A match to a disabled category still blocks less specific rules.
     const cardCategory = tradeRepublicCardCategory(bankRow);
     const starterCategories = localPlaces || cardCategory ? allStarterCategories : options.categories;
-    const proposed = starterCategory(payment, starterCategories, towns) ?? cardCategory
+    const proposed = bankCategory ?? starterCategory(payment, starterCategories, towns) ?? cardCategory
       ?? (localPlaces ? findLocalPlace(payment, localPlaces)?.categoryId : undefined);
     const categoryId = proposed && allowed.has(proposed) ? proposed : null;
     return { categoryId, source: categoryId ? "starter" : null };
