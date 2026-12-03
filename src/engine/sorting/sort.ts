@@ -1,5 +1,5 @@
 import { cardMerchant, merchantKey, type SortingPayment } from "./merchant.js";
-import { shopWords } from "./shop-words.js";
+import { shopWords, withoutShopReferences } from "./shop-words.js";
 import { shopIdentities } from "./shop-identity.js";
 import { starterCategory } from "./starter-rules.js";
 import { OWN_TRANSFERS, ownTransfers, type TransferPayment } from "./transfers.js";
@@ -8,6 +8,15 @@ import { DEFAULT_CATEGORIES, BUILT_IN_CATEGORIES } from "../categories.js";
 import { tradeRepublicCardCategory, tradeRepublicCategory, tradeRepublicRow } from "./trade-republic.js";
 export type Learned = Readonly<Record<string, string>>;
 export type SortResult = { categoryId: string | null; source: "structural" | "learned" | "starter" | null };
+
+const defaultSpending = new Set(DEFAULT_CATEGORIES.filter((category) => category.kind === "spend").map((category) => category.id));
+// Erstattung can be inside a compound such as Kostenerstattungsbetrag.
+const reimbursementWord = /^(?:\p{L}*erstattung|auslagen|spesen|reisekosten|refund|reimbursement|expenses)/u;
+function mentionsReimbursement(payment: SortingPayment): boolean {
+  return [payment.counterparty, payment.description, payment.bookingText]
+    .some((text) => text && shopWords(withoutShopReferences(text)).some((word) => reimbursementWord.test(word)));
+}
+
 // Learned choices can override bank interest and IBAN-only credits. Paired transfers and PayPal rules come first.
 // Pass all of the person's payments: the transfer rules look across them.
 export function sortPayments(payments: readonly TransferPayment[], options: {
@@ -24,7 +33,7 @@ export function sortPayments(payments: readonly TransferPayment[], options: {
     if (words.length === 1) provenTowns.add(words[0]);
   }
   const towns = [...provenTowns];
-  const keys = payments.map(merchantKey);
+  const keys = options.learned ? payments.map(merchantKey) : [];
   const learned = options.learned ?? {};
   const learnedKeys = Object.keys(learned).sort();
   const distinct = [...new Set([...keys, ...learnedKeys])];
@@ -51,7 +60,17 @@ export function sortPayments(payments: readonly TransferPayment[], options: {
     // An exact rule, even for a removed category, blocks fallback to somebody else's choice at this shop.
     const remembered = !key ? null : Object.hasOwn(learned, key) ? learned[key]
       : rememberedShops.get(identities.get(key)!);
-    if (remembered && allowed.has(remembered)) return { categoryId: remembered, source: "learned" };
+    const amount = payment.amount ?? 0;
+    const outgoingSalary = remembered === "salary" && Number.isFinite(amount) && amount < 0;
+    if (remembered && allowed.has(remembered) && !outgoingSalary) {
+      // Only default spending categories have a known spending kind here. Custom categories keep their priority.
+      // Check the full starter list so a recognized salary still surfaces when Salary is disabled.
+      if (!bankCategory && Number.isFinite(amount) && amount > 0 && defaultSpending.has(remembered)
+        && starterCategory(payment, allStarterCategories, towns) === "salary" && !mentionsReimbursement(payment)) {
+        return allowed.has("salary") ? { categoryId: "salary", source: "starter" } : { categoryId: null, source: null };
+      }
+      return { categoryId: remembered, source: "learned" };
+    }
     if (transfer) return { categoryId: OWN_TRANSFERS, source: "structural" };
     // A match to a disabled category still blocks less specific rules.
     const cardCategory = tradeRepublicCardCategory(bankRow);
