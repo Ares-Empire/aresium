@@ -1,6 +1,6 @@
 // Own transfers: money that only moves between the person's own accounts. They go to the built-in category
-// "own-transfers", so nothing is counted twice. Structural rules, which sortPayments applies before learned and
-// starter rules, because they look at the person's payments together rather than at one payment's text:
+// "own-transfers", so nothing is counted twice. Structural rules look at the person's payments together rather
+// than at one payment's text:
 //
 // 1. PayPal. A person who imports both their bank's and their PayPal export sees each PayPal purchase twice: in the
 //    PayPal export with the shop, and on the bank as the money moving into PayPal ("PayPal Europe S.a.r.l. et Cie
@@ -15,12 +15,15 @@
 //    "Übertrag", "Eigenübertrag", "Kontoübertrag", "eigenes Konto", "own account"). Equal amounts alone are not enough:
 //    a 20.00 purchase and a friend paying back 20.00 the next day on another account are not a transfer, and calling
 //    them one would hide real spending and income (precision first). A row's own IBAN as the other side says nothing.
-//    Each payment pairs at most once: first pairs where both name each other, then those where no IBAN speaks against
-//    it, then the rest (an IBAN can be old, or the bank's collection account); each by closest date, then list order.
-// 3. Money in from the IBAN of another imported account, also without its other side. Never money out: that line may be
-//    the only record of the spending (a card bill before the card's file starts, rent paid to a joint account).
-// Known limit: if the savings account's own IBAN is unknown, an equal payment closer in date can take the transfer's
-// place in the pair. The transfer then counts instead of it, so the total stays right.
+//    Each payment pairs at most once: first pairs where both name each other, then the rest, each by closest date
+//    and list order. Pairs and PayPal rules take precedence over learned choices.
+// 3. Money in from the IBAN of another imported account, also without its other side, yields to learned choices.
+//    Never money out: that line may be the only record of the spending (a card bill before the card's file starts,
+//    rent paid to a joint account).
+// Known limits:
+// - Without a learned choice, credits from an imported partner, parent or joint account are hidden even outside its file dates.
+// - A transfer the bank returns counts as spending if the original debit has no matching row.
+// - Equal transfers within days can pair differently, hiding spending if the displaced transfer sorts as Savings & investing.
 import { dayNumber, parseDay } from "../dates.js";
 import { isPaypalBankFunding, isPaypalBankWithdrawal, paypalConversionRows } from "../paypal.js";
 import type { SortingPayment } from "./merchant.js";
@@ -110,7 +113,6 @@ export function ownTransfers(payments: readonly TransferPayment[]): (OwnTransfer
   const result: (OwnTransfer | null)[] = payments.map(() => null);
 
   const accountsByIban = new Map<string, Set<string>>();
-  const accountsWithIban = new Set<string>();
   const days = payments.map((p) => {
     const date = parseDay(p.date);
     return date ? dayNumber(date) : NaN;
@@ -124,7 +126,6 @@ export function ownTransfers(payments: readonly TransferPayment[]): (OwnTransfer
         const accounts = accountsByIban.get(iban) ?? new Set<string>();
         accounts.add(p.account);
         accountsByIban.set(iban, accounts);
-        accountsWithIban.add(p.account);
       }
     }
     if (p.source === "paypal" && Number.isFinite(day)) {
@@ -158,11 +159,6 @@ export function ownTransfers(payments: readonly TransferPayment[]): (OwnTransfer
     });
     groups.set(cents, group);
   });
-  const contradicts = (from: Side, to: Side) => {
-    if (!from.other) return false;
-    const accounts = accountsByIban.get(from.other);
-    return accounts ? !accounts.has(to.account) : accountsWithIban.has(to.account);
-  };
   const candidates: { a: number; b: number; distance: number; rank: number }[] = [];
   for (const { out, in: incoming } of groups.values()) {
     for (const o of out) {
@@ -173,7 +169,7 @@ export function ownTransfers(payments: readonly TransferPayment[]): (OwnTransfer
         const outNamesIn = o.other !== "" && o.other === i.iban;
         const inNamesOut = i.other !== "" && i.other === o.iban;
         if (!outNamesIn && !inNamesOut && !(o.says && i.says)) continue;
-        const rank = outNamesIn && inNamesOut ? 0 : contradicts(o, i) || contradicts(i, o) ? 2 : 1;
+        const rank = outNamesIn && inNamesOut ? 0 : 1;
         candidates.push({ a: Math.min(o.index, i.index), b: Math.max(o.index, i.index), distance, rank });
       }
     }

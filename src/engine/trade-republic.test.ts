@@ -176,8 +176,7 @@ test("an incoming Trade Republic transfer needs only another imported account's 
     account: "giro", accountIban: ` ${incoming.counterpartyIban.toLowerCase().replace(/^(.{4})/, "$1 ")} `,
     date: "2026-02-01", amount: -17, counterparty: "Fiktiv Werkstatt",
   };
-  const options = { categories, learned: learn({}, incoming, "gifts") };
-  assert.deepEqual(sortPayments([incoming, otherAccount], options)[0], { categoryId: "own-transfers", source: "structural" });
+  assert.deepEqual(sortPayments([incoming, otherAccount], { categories })[0], { categoryId: "own-transfers", source: "structural" });
   assert.deepEqual(sortPayments([incoming, { ...otherAccount, accountIban: "DE09000000000000000001" }], { categories })[0], unsorted);
   assert.deepEqual(sortPayments([{ ...incoming, accountIban: incoming.counterpartyIban }, otherAccount], { categories })[0], unsorted);
   assert.deepEqual(sortPayments([incoming, { ...otherAccount, account: incoming.account }], { categories })[0], unsorted);
