@@ -346,6 +346,26 @@ for (const { name, iban, text, amount } of [
   });
 }
 
+test("a sparse plain IBAN column is guessed as the counterparty even when it contains the account's own IBAN", () => {
+  const giro = "DE09000000000000000001", savings = "DE79000000000000000002";
+  const bytes = utf8([
+    "Datum;Empfänger;Verwendungszweck;IBAN;Betrag",
+    `02.04.2026;Fiktiv Tagesgeld;Umbuchung;${giro};-100,00`,
+    "05.04.2026;Fiktiv Markt;Einkauf;;-20,00",
+  ].join("\n"));
+  const layout = engine.readBankFile(bytes).needsLayout?.layout;
+  assert.ok(layout);
+  const confirmed = engine.readBankFile(bytes, [layout]);
+  assert.equal(confirmed.account?.iban, undefined);
+  assert.equal(confirmed.transactions[0].counterpartyIban, giro);
+  const outgoing = {
+    account: "giro", accountIban: confirmed.account?.iban, counterpartyIban: confirmed.transactions[0].counterpartyIban,
+    description: confirmed.transactions[0].description, amount: -100, date: "2026-04-02",
+  };
+  const incoming = { account: "savings", accountIban: savings, description: "Umbuchung", amount: 100, date: "2026-04-02" };
+  assert.deepEqual(engine.ownTransfers([outgoing, incoming]), [{ rule: "accounts", pairedWith: 1 }, { rule: "accounts", pairedWith: 0 }]);
+});
+
 test("the guess finds debit and credit columns, an S/H marker, English numbers and dates, and the balance", () => {
   const debitCredit = engine.guessCsvLayout(["Datum;Wertstellung;Empfänger;Zweck;Ausgang;Eingang;Kontostand",
     "02.02.2026;02.02.2026;Märchenbäckerei;Brötchen;3,20;;996,80",

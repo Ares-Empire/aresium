@@ -8,7 +8,7 @@ import { DEFAULT_CATEGORIES, BUILT_IN_CATEGORIES } from "../categories.js";
 import { tradeRepublicCardCategory, tradeRepublicCategory, tradeRepublicRow } from "./trade-republic.js";
 export type Learned = Readonly<Record<string, string>>;
 export type SortResult = { categoryId: string | null; source: "structural" | "learned" | "starter" | null };
-// Bank trades, fees and own transfers take precedence over merchant rules. A learned choice can override bank income.
+// Bank booking types and own transfers take precedence over merchant rules. A learned choice can override interest.
 // Pass all of the person's payments: the transfer rules look across them.
 export function sortPayments(payments: readonly TransferPayment[], options: {
   categories: readonly { id: string }[]; learned?: Learned; localPlaces?: LocalPlacesInput | boolean;
@@ -39,9 +39,9 @@ export function sortPayments(payments: readonly TransferPayment[], options: {
   return payments.map((payment, index) => {
     const bankRow = tradeRepublicRow(payment.raw);
     const bankCategory = tradeRepublicCategory(bankRow);
-    // A trade or fee can name a shop the person has learned. The booking type identifies the movement.
+    // A trade, fee or security payout can name a shop the person has learned.
     // The phone reserves the structural source for own transfers.
-    if (bankCategory && bankCategory !== "interest-dividends") {
+    if (bankCategory && bankRow?.type !== "INTEREST_PAYMENT") {
       return allowed.has(bankCategory) ? { categoryId: bankCategory, source: "starter" } : { categoryId: null, source: null };
     }
     if (!bankCategory && transfers[index]) return { categoryId: OWN_TRANSFERS, source: "structural" };

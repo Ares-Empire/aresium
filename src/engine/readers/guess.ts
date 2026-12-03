@@ -269,6 +269,7 @@ export function analyseCsv(text: string): CsvAnalysis {
   else if (roles.amount !== undefined && !anyNegative) unsure.add("sign");
 
   // An own-account header is explicit. Otherwise the same valid IBAN must appear in every row to infer ownership.
+  // With a plain "IBAN" header, a blank row makes even the account's own IBAN look like the counterparty's.
   for (const col of columns.filter((c) => c.kind === "iban" && !taken.has(c.index))) {
     const distinct = new Set(col.values.map(normalizeIban));
     if ((distinct.size === 1 && !distinct.has(null) && data.length > 1) || wordScore(col.header, "accountIban") > 0) {

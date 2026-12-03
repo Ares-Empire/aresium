@@ -54,14 +54,21 @@ test("Trade Republic interest and dividends sort as income using both export var
   assert.equal(payment("interest").amount, 3.25);
 });
 
-for (const type of ["interest", "dividend"]) {
-  test(`a learned Trade Republic ${type} category wins over the booking type`, () => {
+test("a learned Trade Republic interest category wins over the booking type", () => {
+  const interest = payment("interest");
+  const learned = learn({}, interest, "other-income");
+  for (const chosen of [categories, categories.filter((c) => c.id !== "interest-dividends")]) {
+    assert.deepEqual(sortPayments([interest], { categories: chosen, learned }), [{ categoryId: "other-income", source: "learned" }]);
+  }
+});
+
+for (const type of ["dividend", "distribution", "dividend-equivalent"]) {
+  test(`Trade Republic ${type} uses the booking type even when the security is a learned shop`, () => {
     const income = payment(type);
-    const learned = learn({}, income, "other-income");
-    for (const chosen of [categories, categories.filter((c) => c.id !== "interest-dividends")]) {
-      assert.deepEqual(sortPayments([income], { categories: chosen, learned }),
-        [{ categoryId: "other-income", source: "learned" }]);
-    }
+    const learned = learn({}, income, "clothes");
+    assert.deepEqual(sortPayments([income], { categories, learned }), [{ categoryId: "interest-dividends", source: "starter" }]);
+    const withoutIncome = categories.filter((c) => c.id !== "interest-dividends");
+    assert.deepEqual(sortPayments([income], { categories: withoutIncome, learned }), [unsorted]);
   });
 }
 
