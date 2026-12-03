@@ -5,16 +5,17 @@ import { starterCategory } from "./starter-rules.js";
 import { OWN_TRANSFERS, ownTransfers, type TransferPayment } from "./transfers.js";
 import { findLocalPlace, resolveLocalPlaces, type LocalPlacesInput } from "./local-places.js";
 import { DEFAULT_CATEGORIES, BUILT_IN_CATEGORIES } from "../categories.js";
+import { tradeRepublicCardCategory, tradeRepublicCategory, tradeRepublicRow } from "./trade-republic.js";
 export type Learned = Readonly<Record<string, string>>;
 export type SortResult = { categoryId: string | null; source: "structural" | "learned" | "starter" | null };
-// Order: structural (own transfers, ./transfers.ts; the built-in category, whatever the list), then learned (the
-// person's own choice), then starter rules. Pass all of the person's payments: the transfer rules look across them.
+// Bank types and own transfers take precedence over merchant rules, which start with the person's learned choices.
+// Pass all of the person's payments: the transfer rules look across them.
 export function sortPayments(payments: readonly TransferPayment[], options: {
   categories: readonly { id: string }[]; learned?: Learned; localPlaces?: LocalPlacesInput | boolean;
 }): SortResult[] {
   const localPlaces = resolveLocalPlaces(options.localPlaces);
   const allowed = new Set(options.categories.map((c) => c.id));
-  const starterCategories = localPlaces ? [...DEFAULT_CATEGORIES, ...BUILT_IN_CATEGORIES, ...options.categories] : options.categories;
+  const allStarterCategories = [...DEFAULT_CATEGORIES, ...BUILT_IN_CATEGORIES, ...options.categories];
   const transfers = ownTransfers(payments);
   const provenTowns = new Set<string>();
   for (const payment of payments) for (const text of [payment.counterparty, payment.description, payment.bookingText]) {
@@ -36,16 +37,23 @@ export function sortPayments(payments: readonly TransferPayment[], options: {
     if (identity && allowed.has(learned[key]) && !rememberedShops.has(identity)) rememberedShops.set(identity, learned[key]);
   }
   return payments.map((payment, index) => {
+    const bankRow = tradeRepublicRow(payment.raw);
+    const bankCategory = tradeRepublicCategory(bankRow);
+    // Bank booking types describe the movement itself. A security's name can also be a learned shop.
+    // The phone reserves the structural source for own transfers.
+    if (bankCategory) return allowed.has(bankCategory) ? { categoryId: bankCategory, source: "starter" } : { categoryId: null, source: null };
     if (transfers[index]) return { categoryId: OWN_TRANSFERS, source: "structural" };
+    if (bankCategory === null) return { categoryId: null, source: null };
     const key = keys[index];
     // An exact rule, even for a removed category, blocks fallback to somebody else's choice at this shop.
     const remembered = !key ? null : Object.hasOwn(learned, key) ? learned[key]
       : rememberedShops.get(identities.get(key)!);
     if (remembered && allowed.has(remembered)) return { categoryId: remembered, source: "learned" };
-    // Preserve every existing decision, including a match to a disabled category. Local knowledge fills gaps only.
-    const existing = starterCategory(payment, starterCategories, towns);
-    const local = existing === null && localPlaces ? findLocalPlace(payment, localPlaces)?.categoryId : null;
-    const proposed = existing ?? local ?? null;
+    // A match to a disabled category still blocks less specific rules.
+    const cardCategory = tradeRepublicCardCategory(bankRow);
+    const starterCategories = localPlaces || cardCategory ? allStarterCategories : options.categories;
+    const proposed = starterCategory(payment, starterCategories, towns) ?? cardCategory
+      ?? (localPlaces ? findLocalPlace(payment, localPlaces)?.categoryId : undefined);
     const categoryId = proposed && allowed.has(proposed) ? proposed : null;
     return { categoryId, source: categoryId ? "starter" : null };
   });

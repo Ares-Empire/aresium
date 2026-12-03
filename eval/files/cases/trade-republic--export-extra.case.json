@@ -10,7 +10,7 @@
     "method": "original",
     "fixture": "trade-republic.csv",
     "reference": "trade-republic.csv.expected.json",
-    "sha256": "2bb3c79e65fece3854fec3147fb9a2fb31e84ef0ad30710548ce802aaf858d17"
+    "sha256": "091e13f9d4e704aef57792c598e37e0a95ef83841fb99c86da27ce2fba1bec48"
   },
   "expected": {
     "outcome": "read",
@@ -35,6 +35,167 @@
         "currency": "EUR",
         "counterparty": "Fiktiv Restaurant",
         "text": "Fiktiv Restaurant"
+      },
+      {
+        "date": "2026-05-01",
+        "amountCents": -2900,
+        "currency": "EUR",
+        "counterparty": "Zalando",
+        "text": "Zalando"
+      },
+      {
+        "date": "2026-05-02",
+        "amountCents": -2550,
+        "currency": "EUR",
+        "counterparty": "Deutsche Telekom",
+        "text": "Deutsche Telekom"
+      },
+      {
+        "date": "2026-05-03",
+        "amountCents": -6200,
+        "currency": "EUR",
+        "counterparty": "Netflix",
+        "text": "Netflix"
+      },
+      {
+        "date": "2026-05-04",
+        "amountCents": 3100,
+        "currency": "EUR",
+        "counterparty": "Zalando",
+        "text": "Zalando"
+      },
+      {
+        "date": "2026-05-05",
+        "amountCents": -2000,
+        "currency": "EUR",
+        "counterparty": "Fiktiv Privatfonds",
+        "text": "Fiktiv Privatfonds"
+      },
+      {
+        "date": "2026-05-06",
+        "amountCents": 2200,
+        "currency": "EUR",
+        "counterparty": "Fiktiv Privatfonds",
+        "text": "Fiktiv Privatfonds"
+      },
+      {
+        "date": "2026-05-07",
+        "amountCents": 10000,
+        "currency": "EUR",
+        "counterparty": "Fiktiv Anleihe A",
+        "text": "Fiktiv Anleihe A"
+      },
+      {
+        "date": "2026-05-08",
+        "amountCents": 2000,
+        "currency": "EUR",
+        "counterparty": "Fiktiv Anleihe B",
+        "text": "Fiktiv Anleihe B"
+      },
+      {
+        "date": "2026-05-09",
+        "amountCents": -500,
+        "currency": "EUR",
+        "counterparty": null,
+        "text": "Trade Republic Bank GmbH"
+      },
+      {
+        "date": "2026-05-10",
+        "amountCents": -200,
+        "currency": "EUR",
+        "counterparty": null,
+        "text": "Fiktive Depotbelastung"
+      },
+      {
+        "date": "2026-05-11",
+        "amountCents": 325,
+        "currency": "EUR",
+        "counterparty": null,
+        "text": "Gutschrift April"
+      },
+      {
+        "date": "2026-05-12",
+        "amountCents": 600,
+        "currency": "EUR",
+        "counterparty": "Fiktiv Stammaktie",
+        "text": "Fiktiv Stammaktie"
+      },
+      {
+        "date": "2026-05-13",
+        "amountCents": 300,
+        "currency": "EUR",
+        "counterparty": "Fiktiv Fonds",
+        "text": "Fiktiv Fonds"
+      },
+      {
+        "date": "2026-05-14",
+        "amountCents": 100,
+        "currency": "EUR",
+        "counterparty": "Fiktiv Zertifikat",
+        "text": "Fiktiv Zertifikat"
+      },
+      {
+        "date": "2026-05-15",
+        "amountCents": -710,
+        "currency": "EUR",
+        "counterparty": "Quarzfunken",
+        "text": "Quarzfunken"
+      },
+      {
+        "date": "2026-05-16",
+        "amountCents": -720,
+        "currency": "EUR",
+        "counterparty": "Fiktiv Piko",
+        "text": "Fiktiv Piko"
+      },
+      {
+        "date": "2026-05-17",
+        "amountCents": -730,
+        "currency": "EUR",
+        "counterparty": "Fiktiv Nano",
+        "text": "Fiktiv Nano"
+      },
+      {
+        "date": "2026-05-18",
+        "amountCents": 740,
+        "currency": "EUR",
+        "counterparty": "Fiktiv Malve",
+        "text": "Fiktiv Malve"
+      },
+      {
+        "date": "2026-05-19",
+        "amountCents": -750,
+        "currency": "EUR",
+        "counterparty": "Fiktiv Mosaik",
+        "text": "Fiktiv Mosaik"
+      },
+      {
+        "date": "2026-05-20",
+        "amountCents": -760,
+        "currency": "EUR",
+        "counterparty": "Fiktiv Omnium",
+        "text": "Fiktiv Omnium"
+      },
+      {
+        "date": "2026-05-21",
+        "amountCents": -770,
+        "currency": "EUR",
+        "counterparty": "REWE Markt",
+        "text": "REWE Markt"
+      },
+      {
+        "date": "2026-05-22",
+        "amountCents": -780,
+        "currency": "EUR",
+        "counterparty": "Zalando",
+        "text": "Zalando"
+      },
+      {
+        "date": "2026-05-23",
+        "amountCents": -790,
+        "currency": "EUR",
+        "counterparty": "Netflix",
+        "text": "Netflix"
       }
     ]
   },
@@ -42,7 +203,30 @@
     "originalIds": [
       "3f2b1c4d-0000-4000-8000-000000000001",
       "3f2b1c4d-0000-4000-8000-000000000002",
-      "3f2b1c4d-0000-4000-8000-000000000003"
+      "3f2b1c4d-0000-4000-8000-000000000003",
+      "fictional-tr-buy-zalando",
+      "fictional-tr-buy-telekom",
+      "fictional-tr-buy-netflix",
+      "fictional-tr-sell",
+      "fictional-tr-private-buy",
+      "fictional-tr-private-sell",
+      "fictional-tr-maturity",
+      "fictional-tr-redemption",
+      "fictional-tr-card-fee",
+      "fictional-tr-fee",
+      "fictional-tr-interest",
+      "fictional-tr-dividend",
+      "fictional-tr-distribution",
+      "fictional-tr-dividend-equivalent",
+      "fictional-tr-grocery",
+      "fictional-tr-electronics",
+      "fictional-tr-computer",
+      "fictional-tr-drugstore-refund",
+      "fictional-tr-restaurant-refund-reversal",
+      "fictional-tr-ambiguous",
+      "fictional-tr-known-shop",
+      "fictional-tr-unknown-trade",
+      "fictional-tr-unknown-cash"
     ]
   }
 }
