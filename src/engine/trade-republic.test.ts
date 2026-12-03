@@ -62,6 +62,12 @@ test("a learned Trade Republic interest category wins over the booking type", ()
   }
 });
 
+test("salary wording on a Trade Republic interest row leaves learned spending in place", () => {
+  const interest = { ...payment("interest"), description: "Gehaltsabrechnung Referenz" };
+  const learned = learn({}, interest, "work");
+  assert.deepEqual(sortPayments([interest], { categories, learned }), [{ categoryId: "work", source: "learned" }]);
+});
+
 for (const type of ["dividend", "distribution", "dividend-equivalent"]) {
   test(`Trade Republic ${type} uses the booking type even when the security is a learned shop`, () => {
     const income = payment(type);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DEFAULT_CATEGORIES, BUILT_IN_CATEGORIES, merchantKey, STARTER_RULES, starterCategory, sortPayments, learn } from "./index.js";
+import { DEFAULT_CATEGORIES, BUILT_IN_CATEGORIES, merchantKey, STARTER_RULES, starterCategory, sortPayments, learn, type LocalPlacesData, type TransferPayment } from "./index.js";
 
 const all = [...DEFAULT_CATEGORIES, ...BUILT_IN_CATEGORIES];
 test("default categories have stable ids, exact bilingual names, groups, and counting kinds", () => {
@@ -85,6 +85,190 @@ test("learned keys do not read Object prototype values", () => {
   assert.deepEqual(sortPayments([{ counterparty: "constructor" }], { categories: all, learned: {} }), [{ categoryId: null, source: null }]);
   const learned = learn({}, { counterparty: "__proto__" }, "groceries");
   assert.equal(sortPayments([{ counterparty: "__proto__" }], { categories: all, learned })[0].categoryId, "groceries");
+});
+
+const lunch = { counterparty: "Beispiel GmbH", description: "Betriebskantine", amount: -8.25 };
+const salary = { counterparty: lunch.counterparty, description: "Gehaltsabrechnung", amount: 1712.45 };
+const unlabelledSalary = { ...salary, description: "Monatszahlung" };
+const salaryResult = { categoryId: "salary", source: "starter" };
+const lunchResult = { categoryId: "eating-out", source: "learned" };
+const unsorted = { categoryId: null, source: null };
+const withoutSalary = all.filter((category) => category.id !== "salary");
+
+test("recognized salary overrides learned spending when Salary is selected", () => {
+  const learned = learn({}, lunch, "eating-out");
+  assert.deepEqual(sortPayments([salary], { categories: all, learned }), [salaryResult]);
+});
+
+test("a recognized salary sender still follows learned spending without a salary word in the purpose", () => {
+  const payment = { ...unlabelledSalary, counterparty: "Landesamt für Finanzen Musterland" };
+  const learned = learn({}, { ...payment, amount: -8.25 }, "eating-out");
+  assert.equal(starterCategory(payment, all), "salary");
+  for (const categories of [all, withoutSalary]) {
+    assert.deepEqual(sortPayments([payment], { categories, learned }), [lunchResult]);
+  }
+});
+
+for (const [counterparty, description, categoryId] of [
+  ["Landesamt für Finanzen", "Beihilfe 12.03.2026", "health"],
+  ["Stadtwerke Musterstadt", "EEG-Vergütung 03/2026", "utilities"],
+  ["Beispiel GmbH", "Vergütung Fahrtkosten", "work"],
+  ["Fiktivbüro GmbH", "Rückzahlung Honorar Rechnung 123", "health"],
+  ["Fiktivmöbel GmbH", "Gutschrift Bezüge Sofa", "household"],
+  ["Fiktivstelle", "Besoldung", "work"],
+  ["Fiktiv Gehalt GmbH", "Monatszahlung", "work"],
+  ["Landesamt für Finanzen", "Gehaltsnachweis", "work"],
+  ["Landesamt für Finanzen", "Beihilfe EREF: GEHALT", "health"],
+] as const) {
+  test(`learned ${categoryId} wins for ${counterparty} | ${description}`, () => {
+    const payment = { counterparty, description, amount: 24.65 };
+    const learned = learn({}, payment, categoryId);
+    assert.equal(starterCategory(payment, all), "salary");
+    for (const categories of [all, withoutSalary]) {
+      assert.deepEqual(sortPayments([payment], { categories, learned }), [{ categoryId, source: "learned" }]);
+    }
+  });
+}
+
+test("every clear salary word works in the purpose and the booking text", () => {
+  const learned = learn({}, lunch, "eating-out");
+  const words = ["gehalt", "gehaltszahlung", "lohn", "lohnzahlung", "nettolohn", "nettogehalt",
+    "lohnabrechnung", "gehaltsabrechnung", "entgeltabrechnung", "aushilfslohn",
+    "ausbildungsvergütung", "verdienstabrechnung", "arbeitsentgelt"];
+  for (const word of words) {
+    const purpose = `Gutschrift: ${word.toUpperCase()} 03/2026`;
+    const payments = [{ ...salary, description: purpose }, { ...salary, description: undefined, bookingText: purpose }];
+    assert.deepEqual(sortPayments(payments, { categories: all, learned }), [salaryResult, salaryResult], word);
+    assert.deepEqual(sortPayments(payments, { categories: withoutSalary, learned }), [unsorted, unsorted], word);
+  }
+  const payment = { ...unlabelledSalary, counterparty: "Landesamt für Finanzen", bookingText: "Gehalt" };
+  assert.deepEqual(sortPayments([payment], { categories: all, learned: learn({}, payment, "work") }), [salaryResult]);
+});
+
+test("clear salary wording still needs a Salary match from the starter list", () => {
+  const payment = { ...salary, counterparty: "Familienkasse Musterstadt" };
+  assert.equal(starterCategory(payment, all), "kindergeld");
+  assert.deepEqual(sortPayments([payment], { categories: all, learned: learn({}, payment, "health") }),
+    [{ categoryId: "health", source: "learned" }]);
+});
+
+test("recognized salary is unsorted when Salary is not selected", () => {
+  const learned = learn({}, lunch, "eating-out");
+  assert.deepEqual(sortPayments([salary], { categories: withoutSalary, learned }), [unsorted]);
+});
+
+test("unrecognized salary still follows learned spending with or without Salary selected", () => {
+  const learned = learn({}, lunch, "eating-out");
+  for (const categories of [all, withoutSalary]) {
+    assert.deepEqual(sortPayments([unlabelledSalary], { categories, learned }), [lunchResult]);
+  }
+});
+
+test("whole and partial shop refunds, interest, tax refunds and buy-back refunds keep learned spending", () => {
+  const shop = { counterparty: "Fiktivfaden GmbH", description: "Einkauf", amount: -54.75 };
+  const cases = [
+    [{ ...shop, description: "Retoure", amount: 54.75 }, "clothes", null],
+    [{ ...shop, description: "Teilerstattung", amount: 14.5 }, "clothes", null],
+    [{ counterparty: "Fiktivbank", description: "Zinsgutschrift", amount: 4.12 }, "work", "interest-dividends"],
+    [{ counterparty: "Finanzamt Musterstadt", description: "Steuererstattung", amount: 73.24 }, "work", "taxes"],
+    [{ counterparty: "momox", description: "Refund", amount: 5.67 }, "hobbies", "selling-things"],
+  ] as const;
+  for (const [payment, categoryId, starter] of cases) {
+    assert.equal(starterCategory(payment, all), starter, payment.description);
+    const learned = learn({}, { ...payment, amount: -14.5 }, categoryId);
+    assert.deepEqual(sortPayments([payment], { categories: all, learned }), [{ categoryId, source: "learned" }], payment.description);
+  }
+});
+
+test("reimbursement wording blocks the Salary override even with a salary word", () => {
+  const learned = learn({}, lunch, "work");
+  const reimbursements = ["Reisekostenerstattung", "Erstattung", "Auslagenersatz", "Spesen", "Reisekosten", "Fahrtkosten",
+    "Refund", "Reimbursement", "Expenses", "Teilerstattung"];
+  for (const word of reimbursements) {
+    const payment = { ...salary, description: `${word} laut Gehaltsabrechnung` };
+    assert.equal(starterCategory(payment, all), "salary", word);
+    for (const categories of [all, withoutSalary]) {
+      assert.deepEqual(sortPayments([payment], { categories, learned }), [{ categoryId: "work", source: "learned" }], word);
+    }
+  }
+  const bookingText = { ...salary, bookingText: "REISEKOSTEN" };
+  assert.deepEqual(sortPayments([bookingText], { categories: all, learned }), [{ categoryId: "work", source: "learned" }]);
+});
+
+test("a reimbursement word inside a reference code leaves the Salary override active", () => {
+  const payment = { ...salary, description: "Gehaltsabrechnung EREF: SPESEN-12" };
+  const learned = learn({}, lunch, "work");
+  assert.deepEqual(sortPayments([payment], { categories: all, learned }), [salaryResult]);
+});
+
+test("reimbursement word fragments inside unrelated words leave the Salary override active", () => {
+  const payment = { ...salary, description: "Gehaltsabrechnung Projekt Antispesenberg" };
+  const learned = learn({}, lunch, "work");
+  assert.deepEqual(sortPayments([payment], { categories: all, learned }), [salaryResult]);
+});
+
+test("Salary keeps chosen custom, income and transfer rules for credits", () => {
+  const categories = [...all, { id: "my-job" }];
+  for (const categoryId of ["my-job", "parents-family", "savings-investing"]) {
+    const learned = learn({}, { ...salary, amount: -5 }, categoryId);
+    assert.deepEqual(sortPayments([salary], { categories, learned }), [{ categoryId, source: "learned" }]);
+  }
+});
+
+test("learned Salary is ignored for debits and learned Parents & family still applies", () => {
+  const payments = [lunch, { ...lunch, description: "Gehalt zurückgezahlt" }];
+  assert.deepEqual(sortPayments(payments, { categories: all, learned: learn({}, salary, "salary") }),
+    [{ categoryId: "eating-out", source: "starter" }, unsorted]);
+  assert.deepEqual(sortPayments(payments, { categories: all, learned: learn({}, salary, "parents-family") }),
+    payments.map(() => ({ categoryId: "parents-family", source: "learned" })));
+});
+
+test("debits with learned Salary can still use card codes and local places", () => {
+  const card = { ...lunch, description: "Kartenzahlung", raw: {
+    datetime: "2026-03-06T12:00:00Z", date: "2026-03-06", category: "CASH", type: "CARD_TRANSACTION",
+    amount: "-8.25", currency: "EUR", transaction_id: "fictional-lunch", asset_class: "", symbol: "", mcc_code: "5812",
+  } };
+  const local = { ...lunch, counterparty: "Quarzfunken", description: "Kartenzahlung" };
+  const learned = learn(learn({}, salary, "salary"), local, "salary");
+  const localPlaces: LocalPlacesData = { version: 1, attribution: "test", source: "fictional", dataDate: "2026-01-01",
+    categories: ["coffee-snacks"], towns: [], rows: [["quarzfunken", 0, []]] };
+  assert.deepEqual(sortPayments([card, local], { categories: all, learned, localPlaces }), [
+    { categoryId: "eating-out", source: "starter" }, { categoryId: "coffee-snacks", source: "starter" },
+  ]);
+});
+
+test("a salary correction teaches the next salary while the next lunch uses a starter rule", () => {
+  const payments = [
+    { ...lunch, date: "2026-03-06" }, { ...unlabelledSalary, date: "2026-03-25" },
+    { ...lunch, date: "2026-04-06" }, { ...unlabelledSalary, date: "2026-04-25" },
+  ];
+  const learnedLunch = learn({}, payments[0], "eating-out");
+  assert.deepEqual(sortPayments(payments.slice(0, 2), { categories: all, learned: learnedLunch }), [lunchResult, lunchResult]);
+  const corrected = learn(learnedLunch, payments[1], "salary");
+  assert.deepEqual(corrected, { beispiel: "salary" });
+  assert.deepEqual(sortPayments(payments.slice(2), { categories: all, learned: corrected }),
+    [{ categoryId: "eating-out", source: "starter" }, { categoryId: "salary", source: "learned" }]);
+});
+
+test("zero and unspecified amounts keep their learned categories", () => {
+  const payments = [{ ...salary, amount: 0 }, { ...salary, amount: undefined }];
+  for (const categoryId of ["eating-out", "salary"]) {
+    const learned = learn({}, lunch, categoryId);
+    assert.deepEqual(sortPayments(payments, { categories: all, learned }), payments.map(() => ({ categoryId, source: "learned" })));
+  }
+});
+
+test("recognized salary beats an IBAN-only credit but a paired credit stays structural", () => {
+  const credit: TransferPayment = { ...salary, account: "giro", date: "2026-04-25", counterpartyIban: "DE09000000000000000001" };
+  const other: TransferPayment = { amount: -salary.amount, account: "other", accountIban: credit.counterpartyIban,
+    date: "2026-04-25" };
+  const learned = learn({}, lunch, "eating-out");
+  const structural = { categoryId: "own-transfers", source: "structural" };
+  assert.deepEqual(sortPayments([credit, other], { categories: all, learned }), [structural, structural]);
+  const unpaired = [credit, { ...other, date: "2026-04-01" }];
+  assert.equal(sortPayments(unpaired, { categories: all })[0].source, "structural");
+  assert.deepEqual(sortPayments(unpaired, { categories: all, learned })[0], salaryResult);
+  assert.deepEqual(sortPayments(unpaired, { categories: withoutSalary, learned })[0], unsorted);
 });
 
 // Made-up card lines in the bank's printed format; neither the amounts nor the dates identify the merchant.
