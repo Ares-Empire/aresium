@@ -1,6 +1,6 @@
 // Own transfers: money that only moves between the person's own accounts. They go to the built-in category
-// "own-transfers", so nothing is counted twice. Structural rules, which sortPayments applies before learned and
-// starter rules, because they look at the person's payments together rather than at one payment's text:
+// "own-transfers", so nothing is counted twice. Structural rules look at the person's payments together rather
+// than at one payment's text:
 //
 // 1. PayPal. A person who imports both their bank's and their PayPal export sees each PayPal purchase twice: in the
 //    PayPal export with the shop, and on the bank as the money moving into PayPal ("PayPal Europe S.a.r.l. et Cie
@@ -9,14 +9,21 @@
 //    to the other rules. PayPal's own funding rows ("Bankgutschrift auf PayPal-Konto", "Bank Deposit to PP Account", "General Card Deposit": the
 //    same money arriving in PayPal, see ../paypal.ts) are own transfers too; the dashboard leaves them out.
 //    Its currency-conversion rows are own transfers exactly when the dashboard folds them into the purchase.
-// 2. Between accounts. Two payments of the same absolute amount (and currency), with opposite signs, on different
-//    accounts, at most 3 days apart, are the two sides of one transfer, but only with proof that the money stayed
-//    with the person: one side's `counterpartyIban` is the other side's account IBAN (either way round), or both
-//    sides' texts say so themselves ("Umbuchung", "Übertrag", "Eigenübertrag", "Kontoübertrag", "eigenes Konto",
-//    "own account"). Equal amounts alone are not enough: a 20.00 purchase and a friend paying back 20.00 the next
-//    day on another account are not a transfer, and calling them one would hide real spending and income
-//    (precision first). Each payment pairs at most once; the closest dates pair first, and among equally close
-//    pairs the earlier payments in the list.
+// 2. Between accounts. Opposite payments of the same amount (and currency) on different accounts, at most 3 days apart,
+//    are the two sides of one transfer, but only with proof that the money stayed with the person: one side's
+//    `counterpartyIban` is the other side's account IBAN, or both sides' texts say so themselves ("Umbuchung",
+//    "Übertrag", "Eigenübertrag", "Kontoübertrag", "eigenes Konto", "own account"). Equal amounts alone are not enough:
+//    a 20.00 purchase and a friend paying back 20.00 the next day on another account are not a transfer, and calling
+//    them one would hide real spending and income (precision first). A row's own IBAN as the other side says nothing.
+//    Each payment pairs at most once: first pairs where both name each other, then the rest, each by closest date
+//    and list order. Pairs and PayPal rules take precedence over learned choices.
+// 3. Money in from the IBAN of another imported account, also without its other side, yields to learned choices.
+//    Never money out: that line may be the only record of the spending (a card bill before the card's file starts,
+//    rent paid to a joint account).
+// Known limits:
+// - Without a learned choice, credits from an imported partner, parent or joint account are hidden even outside its file dates.
+// - A transfer the bank returns counts as spending if the original debit has no matching row.
+// - Equal transfers within days can pair differently, hiding spending if the displaced transfer sorts as Savings & investing.
 import { dayNumber, parseDay } from "../dates.js";
 import { isPaypalBankFunding, isPaypalBankWithdrawal, paypalConversionRows } from "../paypal.js";
 import type { SortingPayment } from "./merchant.js";
@@ -41,15 +48,16 @@ export type TransferPayment = SortingPayment & {
   externalId?: string | null;
   /** Booking date: `YYYY-MM-DD`, or an ISO timestamp (its first ten characters are the day). */
   date?: string;
-  /** The export's original row: PayPal's funding rows are also recognised by its type column. */
+  /** The export's original row, including any metadata supplied by its reader. */
   raw?: unknown;
 };
 
 /**
- * Why a payment is an own transfer: PayPal's bank line, funding or conversion row, or one side of a pair between accounts
- * (`pairedWith` = the other side's index).
+ * Why a payment is an own transfer: PayPal's bank line, funding or conversion row, an imported account's IBAN,
+ * or a pair between accounts (`pairedWith` = the other side's index).
  */
-export type OwnTransfer = { rule: "paypal" } | { rule: "paypal-conversion" } | { rule: "accounts"; pairedWith: number };
+export type OwnTransfer = { rule: "paypal" } | { rule: "paypal-conversion" }
+  | { rule: "account-iban" } | { rule: "accounts"; pairedWith: number };
 
 // How banks name PayPal on the bank side: "PayPal Europe S.a.r.l. et Cie S.C.A", "PayPal (Europe) S.a.r.l. et Cie,
 // S.C.A.", "PAYPAL *SHOPNAME" on card statements, or just "PayPal". A shop whose name only starts with the same
@@ -100,27 +108,35 @@ function ownIban(payment: TransferPayment): string {
 
 type Side = { index: number; account: string; day: number; currency: string | null; iban: string; other: string; says: boolean };
 
-// The proof that two sides of equal amounts are one transfer between the person's own accounts.
-const proven = (a: Side, b: Side) =>
-  (a.other !== "" && a.other === b.iban) || (b.other !== "" && b.other === a.iban) || (a.says && b.says);
-
 /** For each payment: why it is an own transfer, or null. Pass all of the person's payments: the rules look across them. */
 export function ownTransfers(payments: readonly TransferPayment[]): (OwnTransfer | null)[] {
   const result: (OwnTransfer | null)[] = payments.map(() => null);
 
+  const accountsByIban = new Map<string, Set<string>>();
+  const days = payments.map((p) => {
+    const date = parseDay(p.date);
+    return date ? dayNumber(date) : NaN;
+  });
   let paypalStart = Infinity, paypalEnd = -Infinity;
-  for (const p of payments) {
-    const date = p.source === "paypal" ? parseDay(p.date) : null;
-    if (!date) continue;
-    const day = dayNumber(date);
-    paypalStart = Math.min(paypalStart, day);
-    paypalEnd = Math.max(paypalEnd, day);
-  }
+  payments.forEach((p, index) => {
+    const day = days[index];
+    if (p.account) {
+      const iban = ownIban(p);
+      if (iban) {
+        const accounts = accountsByIban.get(iban) ?? new Set<string>();
+        accounts.add(p.account);
+        accountsByIban.set(iban, accounts);
+      }
+    }
+    if (p.source === "paypal" && Number.isFinite(day)) {
+      paypalStart = Math.min(paypalStart, day);
+      paypalEnd = Math.max(paypalEnd, day);
+    }
+  });
   // The dashboard removes funding before folding conversions; use precisely the same input here.
   const conversions = paypalConversionRows(payments.filter((p) => !isPaypalBankFunding({ description: p.description ?? "", raw: p.raw })));
   payments.forEach((p, i) => {
-    const date = parseDay(p.date);
-    const day = date ? dayNumber(date) : NaN;
+    const day = days[i];
     const covered = day >= paypalStart - TRANSFER_DAYS && day <= paypalEnd + TRANSFER_DAYS;
     if (isPaypalFundingRow(p) || isPaypalWithdrawalRow(p) || (covered && isPaypalBankLine(p))) result[i] = { rule: "paypal" };
     if (conversions.has(p)) result[i] = { rule: "paypal-conversion" };
@@ -130,31 +146,35 @@ export function ownTransfers(payments: readonly TransferPayment[]): (OwnTransfer
   const groups = new Map<number, { out: Side[]; in: Side[] }>();
   payments.forEach((p, index) => {
     if (result[index]?.rule === "paypal-conversion" || isPaypalWithdrawalRow(p)) return;
-    const date = parseDay(p.date);
+    const day = days[index];
     const amount = p.amount;
-    if (!p.account || !date || typeof amount !== "number" || !Number.isFinite(amount)) return;
+    if (!p.account || !Number.isFinite(day) || typeof amount !== "number" || !Number.isFinite(amount)) return;
+    const other = ibanKey(p.counterpartyIban);
     const cents = Math.round(Math.abs(amount) * 100);
     if (cents === 0) return;
     const group = groups.get(cents) ?? { out: [], in: [] };
     (amount < 0 ? group.out : group.in).push({
-      index, account: p.account, day: dayNumber(date), currency: p.currency || null,
-      iban: ownIban(p), other: ibanKey(p.counterpartyIban), says: saysOwnTransfer(p),
+      index, account: p.account, day, currency: p.currency || null, iban: ownIban(p),
+      other: accountsByIban.get(other)?.has(p.account) ? "" : other, says: saysOwnTransfer(p),
     });
     groups.set(cents, group);
   });
-  const candidates: { a: number; b: number; distance: number }[] = [];
+  const candidates: { a: number; b: number; distance: number; rank: number }[] = [];
   for (const { out, in: incoming } of groups.values()) {
     for (const o of out) {
       for (const i of incoming) {
         const distance = Math.abs(o.day - i.day);
         if (distance > TRANSFER_DAYS || o.account === i.account) continue;
         if (o.currency && i.currency && o.currency !== i.currency) continue;
-        if (!proven(o, i)) continue;
-        candidates.push({ a: Math.min(o.index, i.index), b: Math.max(o.index, i.index), distance });
+        const outNamesIn = o.other !== "" && o.other === i.iban;
+        const inNamesOut = i.other !== "" && i.other === o.iban;
+        if (!outNamesIn && !inNamesOut && !(o.says && i.says)) continue;
+        const rank = outNamesIn && inNamesOut ? 0 : 1;
+        candidates.push({ a: Math.min(o.index, i.index), b: Math.max(o.index, i.index), distance, rank });
       }
     }
   }
-  candidates.sort((x, y) => x.distance - y.distance || x.a - y.a || x.b - y.b);
+  candidates.sort((x, y) => x.rank - y.rank || x.distance - y.distance || x.a - y.a || x.b - y.b);
   const paired = new Set<number>();
   for (const { a, b } of candidates) {
     if (paired.has(a) || paired.has(b)) continue;
@@ -162,5 +182,11 @@ export function ownTransfers(payments: readonly TransferPayment[]): (OwnTransfer
     result[a] = { rule: "accounts", pairedWith: b };
     result[b] = { rule: "accounts", pairedWith: a };
   }
+  if (accountsByIban.size) payments.forEach((p, index) => {
+    const amount = p.amount;
+    if (result[index] || !p.account || !p.counterpartyIban || typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0) return;
+    const accounts = accountsByIban.get(ibanKey(p.counterpartyIban));
+    if (accounts && !accounts.has(p.account)) result[index] = { rule: "account-iban" };
+  });
   return result;
 }

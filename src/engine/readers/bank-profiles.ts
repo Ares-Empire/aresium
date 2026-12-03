@@ -10,6 +10,7 @@
 import type { BankProfile } from "./profiles.js";
 
 const GH = "https://github.com/";
+export const TRADE_REPUBLIC_MATCH = ["datetime", "date", "category", "type", "amount", "currency", "transaction_id"] as const;
 
 export const BANK_PROFILES: readonly BankProfile[] = [
   {
@@ -424,9 +425,9 @@ export const BANK_PROFILES: readonly BankProfile[] = [
       `${GH}portfolio-performance/portfolio/tree/2a0ef52a93882c0845596b2c6b834e54f592b7ec/name.abuchen.portfolio.tests/src/name/abuchen/portfolio/datatransfer/traderepublic`,
       `${GH}VibeNL/GhostfolioSidekick/tree/f894bcdbcd96541353b74daa8edd689cfc7900d5/Parsers.UnitTests/TestFiles/TradeRepublic/CSV`,
     ],
-    unconfirmed: "Which of the two variants (comma or semicolon) is current; no German column names were found.",
+    unconfirmed: "The comma variant and its columns were confirmed by a real export on 2026-12-03. The semicolon variant is supported from public fixtures.",
     separator: [",", ";"],
-    match: ["datetime", "date", "category", "type", "amount", "currency", "transaction_id"],
+    match: [...TRADE_REPUBLIC_MATCH],
     dateFormat: "YYYY-MM-DD",
     numberFormat: "en",
     columns: {

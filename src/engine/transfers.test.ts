@@ -196,6 +196,16 @@ const ibanLine = (date: string, amount: number, account: "giro" | "tagesgeld" | 
   counterparty: string | null, description: string, counterpartyIban?: string): TransferPayment =>
   ({ ...bank(date, amount, counterparty, description, account), accountIban, ...(counterpartyIban ? { counterpartyIban } : {}) });
 
+function countedExpense(payments: TransferPayment[], today: string): number {
+  const results = sortPayments(payments, { categories: all });
+  const categories = all.map((c) => ({ name: c.id, icon: "Tag", color: "#123456", excludeFromTotals: c.kind === "transfer" }));
+  const source = buildDashboardSource({ transactions: payments.map((p, i) => ({
+    id: String(i), externalId: String(i), category: results[i].categoryId,
+    date: p.date!, amount: p.amount!, currency: p.currency!, description: p.description!,
+  })), categories, today });
+  return buildDashboard(source).total.expense;
+}
+
 test("equal amounts alone do not pair: an unrelated 20.00 purchase and a friend's 20.00 stay what they are", () => {
   const payments = [
     ibanLine("2026-03-06", -20, "giro", GIRO, "Fiktiv Pizzeria", "Kartenzahlung"),
@@ -223,6 +233,157 @@ test("a Girokonto → Tagesgeld move pairs when one side names the other account
   assert.deepEqual(ownTransfers(byKey).map((r) => r?.rule ?? null), ["accounts", "accounts"]);
   // Without the account's IBAN there is nothing to compare with.
   assert.deepEqual(ownTransfers([out, { ...into, accountIban: null }]), [null, null]);
+});
+
+for (const amount of [-400, 400]) {
+  test(`an account without its own IBAN pairs with the giro when it books ${amount} EUR`, () => {
+    const date = "2026-05-04";
+    const giro = ibanLine(date, -amount, "giro", GIRO, null, "Fiktive Buchung", TAGESGELD);
+    const broker = ibanLine(date, amount, "tagesgeld", null, null, "Fiktive Buchung", GIRO);
+    for (const payments of [[giro, broker], [broker, giro]]) {
+      assert.deepEqual(ownTransfers(payments), [{ rule: "accounts", pairedWith: 1 }, { rule: "accounts", pairedWith: 0 }]);
+      assert.deepEqual(sources(payments), [OWN_TRANSFERS, OWN_TRANSFERS]);
+    }
+  });
+}
+
+for (const { name, debitKind, sameDay } of [
+  { name: "a Monday insurance debit", debitKind: "insurance", sameDay: false },
+  { name: "an insurance debit listed first on the day of an instant transfer", debitKind: "insurance", sameDay: true },
+  { name: "a cash withdrawal with no counterparty IBAN", debitKind: "cash", sameDay: false },
+]) {
+  test(`a transfer with mutual IBANs leaves ${name} in counted spending`, () => {
+    const friday = "2026-05-01", monday = "2026-05-04";
+    const out = ibanLine(sameDay ? monday : friday, -100, "giro", GIRO, null, "Sparen", TAGESGELD);
+    const debit = debitKind === "insurance"
+      ? ibanLine(monday, -100, "giro", GIRO, "Fiktiv Versicherung", "Beitrag", FRIEND)
+      : ibanLine(monday, -100, "giro", GIRO, "Fiktiv Geldautomat", "Bargeldauszahlung");
+    const into = ibanLine(monday, 100, "tagesgeld", TAGESGELD, null, "Sparen", GIRO);
+    const payments = sameDay ? [debit, out, into] : [out, debit, into];
+    assert.equal(countedExpense(payments, monday), 100);
+    const debitIndex = payments.indexOf(debit);
+    assert.equal(ownTransfers(payments)[debitIndex], null);
+    assert.deepEqual(ownTransfers(payments)[2], { rule: "accounts", pairedWith: payments.indexOf(out) });
+  });
+}
+
+test("two own-transfer texts still prove a pair with a contradictory IBAN", () => {
+  const out = ibanLine("2026-05-04", -100, "giro", GIRO, null, "Umbuchung", FRIEND);
+  const into = ibanLine("2026-05-04", 100, "tagesgeld", TAGESGELD, null, "Umbuchung", GIRO);
+  const pair = [{ rule: "accounts", pairedWith: 1 }, { rule: "accounts", pairedWith: 0 }];
+  assert.deepEqual(ownTransfers([out, into]), pair);
+  const third = ibanLine("2026-05-04", -20, "karte", FRIEND, null, "Fiktive Buchung");
+  assert.deepEqual(ownTransfers([out, { ...into, accountIban: null }, third]), [...pair, null]);
+});
+
+for (const { name, counterparty, description } of [
+  { name: "cash withdrawal", counterparty: "Fiktiv Bank Geldautomat", description: "Bargeldauszahlung" },
+  { name: "card payment", counterparty: "REWE Markt", description: "Kartenzahlung" },
+]) {
+  test(`a closer savings debit naming a collection IBAN pairs ahead of an equal ${name} without an IBAN`, () => {
+    const first = "2024-10-01", third = "2024-10-03";
+    const out = ibanLine(first, -200, "giro", GIRO, "Fiktive Sparbank", "Einzug Sparplan", FRIEND);
+    const into = ibanLine(first, 200, "tagesgeld", TAGESGELD, null, "Sparrate", GIRO);
+    const debit = ibanLine(third, -200, "giro", GIRO, counterparty, description);
+    const payments = [out, into, debit];
+    assert.equal(countedExpense(payments, third), 200);
+    assert.deepEqual(ownTransfers(payments), [{ rule: "accounts", pairedWith: 1 }, { rule: "accounts", pairedWith: 0 }, null]);
+  });
+}
+
+test("a savings credit naming the giro's old IBAN still pairs when the giro names savings", () => {
+  const debit = ibanLine("2026-05-04", -400, "giro", GIRO, null, "Sparen", TAGESGELD);
+  const credit = ibanLine("2026-05-04", 400, "tagesgeld", TAGESGELD, null, "Sparen", FRIEND);
+  assert.deepEqual(ownTransfers([debit, credit]), [{ rule: "accounts", pairedWith: 1 }, { rule: "accounts", pairedWith: 0 }]);
+});
+
+test("savings pairs with an old giro export without its own IBAN and a new export with it", () => {
+  const oldDebit = { ...ibanLine("2024-05-04", -400, "giro", null, null, "Sparen", TAGESGELD), account: "old-giro" };
+  const oldCredit = ibanLine("2024-05-04", 400, "tagesgeld", TAGESGELD, null, "Sparen", GIRO);
+  const debit = ibanLine("2026-05-04", -400, "giro", GIRO, null, "Sparen", TAGESGELD);
+  const credit = ibanLine("2026-05-04", 400, "tagesgeld", TAGESGELD, null, "Sparen", GIRO);
+  assert.deepEqual(ownTransfers([oldDebit, oldCredit, debit, credit]), [
+    { rule: "accounts", pairedWith: 1 }, { rule: "accounts", pairedWith: 0 },
+    { rule: "accounts", pairedWith: 3 }, { rule: "accounts", pairedWith: 2 },
+  ]);
+});
+
+test("a savings direct debit can pair when its outgoing side names the bank's collection IBAN", () => {
+  const debit = ibanLine("2026-05-04", -400, "giro", GIRO, "Fiktive Sparbank", "Einzug Sparplan", FRIEND);
+  const credit = ibanLine("2026-05-04", 400, "tagesgeld", TAGESGELD, null, "Sparplan", GIRO);
+  assert.deepEqual(ownTransfers([debit, credit]), [{ rule: "accounts", pairedWith: 1 }, { rule: "accounts", pairedWith: 0 }]);
+});
+
+test("when the savings IBAN is unknown, the nearest equal debit pairs and only 100 EUR counts as spending", () => {
+  const friday = "2026-05-01", monday = "2026-05-04";
+  const fridayTransfer = ibanLine(friday, -100, "giro", GIRO, null, "Sparen", TAGESGELD);
+  const insurer = ibanLine(monday, -100, "giro", GIRO, "Fiktiv Versicherung", "Beitrag", FRIEND);
+  const savings = ibanLine(monday, 100, "tagesgeld", null, null, "Sparen", GIRO);
+  const payments = [fridayTransfer, insurer, savings];
+  assert.deepEqual(ownTransfers(payments), [null, { rule: "accounts", pairedWith: 2 }, { rule: "accounts", pairedWith: 1 }]);
+  assert.equal(countedExpense(payments, monday), 100);
+});
+
+test("two own-transfer texts can prove a pair when one supplied IBAN is unverifiable", () => {
+  const date = "2026-05-04";
+  const out = ibanLine(date, -100, "giro", GIRO, null, "Umbuchung", TAGESGELD);
+  const into = ibanLine(date, 100, "tagesgeld", null, null, "Übertrag");
+  assert.deepEqual(ownTransfers([out, into]), [{ rule: "accounts", pairedWith: 1 }, { rule: "accounts", pairedWith: 0 }]);
+  assert.deepEqual(ownTransfers([out, { ...into, description: "Gutschrift" }]), [null, null]);
+});
+
+test("a self IBAN is missing evidence, so two own-transfer texts can still pair", () => {
+  const out = ibanLine("2026-05-04", -100, "giro", GIRO, null, "Umbuchung", "de89 3704 0044 0532 0130 00");
+  const into = ibanLine("2026-05-04", 100, "tagesgeld", TAGESGELD, null, "Übertrag vom Girokonto", TAGESGELD);
+  assert.deepEqual(ownTransfers([out, into]), [{ rule: "accounts", pairedWith: 1 }, { rule: "accounts", pairedWith: 0 }]);
+});
+
+test("card bills with only an IBAN stay in spending even within the card statement's dates", () => {
+  const bills = [9, 10, 15, 20, 21].map((day) =>
+    ibanLine(`2026-05-${day < 10 ? "0" : ""}${day}`, -600, "giro", GIRO, "Fiktiv Karte", "Kartenabrechnung", TAGESGELD));
+  const card = [
+    ibanLine("2026-05-10", -27, "karte", null, "Fiktiv Markt", "Kartenzahlung"),
+    ibanLine("2026-05-20", -68, "karte", TAGESGELD, "Fiktiv Hotel", "Kartenzahlung"),
+  ];
+  assert.deepEqual(ownTransfers([...bills, ...card]), Array(7).fill(null));
+});
+
+test("monthly rent debits between two imported joint-account files stay in spending", () => {
+  const shares = ["01", "02", "03", "04", "05", "06"].map((month) =>
+    ibanLine(`2026-${month}-02`, -900, "giro", GIRO, "Fiktives Gemeinschaftskonto", "Mietanteil", TAGESGELD));
+  const joint = ["01", "06"].flatMap((month) => [
+    ibanLine(`2026-${month}-01`, -1500, "tagesgeld", TAGESGELD, "Fiktiv Hausverwaltung", "Miete", FRIEND),
+    ibanLine(`2026-${month}-02`, 900, "tagesgeld", TAGESGELD, null, "Mietanteil", GIRO),
+  ]);
+  assert.deepEqual(sources([...shares, ...joint], learn({}, shares[0], "rent")).slice(0, shares.length),
+    [OWN_TRANSFERS, "rent", "rent", "rent", "rent", OWN_TRANSFERS]);
+  assert.equal(countedExpense([...shares, ...joint], "2026-06-02"), 6600);
+});
+
+test("outside the other account's coverage, incoming IBANs still prove transfers and outgoing rent follows learning", () => {
+  const rent = ibanLine("2026-02-01", -900, "giro", GIRO, "Fiktives Gemeinschaftskonto", "Mietanteil", TAGESGELD);
+  const refund = ibanLine("2026-03-01", 145, "giro", GIRO, "Fiktive Haushaltskasse", "Erstattung", TAGESGELD);
+  const later = ibanLine("2026-05-01", -850, "tagesgeld", TAGESGELD, "Fiktiv Hausverwaltung", "Miete", FRIEND);
+  const results = sortPayments([rent, refund, later], { categories: all, learned: learn({}, rent, "rent") });
+  assert.deepEqual(results.slice(0, 2), [
+    { categoryId: "rent", source: "learned" }, { categoryId: OWN_TRANSFERS, source: "structural" },
+  ]);
+});
+
+test("a learned rent share overrides an IBAN-only credit but a paired credit stays structural", () => {
+  const january = ibanLine("2026-01-02", 750, "giro", GIRO, "Fiktiv Partner", "Hälfte Miete", TAGESGELD);
+  const february = { ...january, date: "2026-02-02" };
+  const debit = { ...ibanLine("2026-01-02", -750, "tagesgeld", TAGESGELD, null, "Hälfte Miete", GIRO), account: "partner" };
+  const payments = [january, february, debit];
+  assert.deepEqual(ownTransfers(payments), [
+    { rule: "accounts", pairedWith: 2 }, { rule: "account-iban" }, { rule: "accounts", pairedWith: 0 },
+  ]);
+  const learned = learn({}, february, "rent");
+  assert.deepEqual(sortPayments(payments, { categories: all, learned }), [
+    { categoryId: OWN_TRANSFERS, source: "structural" }, { categoryId: "rent", source: "learned" },
+    { categoryId: OWN_TRANSFERS, source: "structural" },
+  ]);
+  assert.deepEqual(sources(payments), [OWN_TRANSFERS, OWN_TRANSFERS, OWN_TRANSFERS]);
 });
 
 test("both sides' own words are proof too: Umbuchung, Übertrag, Kontoübertrag, eigenes Konto, own account", () => {

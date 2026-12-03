@@ -2,3 +2,26 @@ datetime;date;account_type;category;type;asset_class;name;symbol;shares;price;am
 2026-04-20T07:21:17.574610Z;2026-04-20;DEFAULT;CASH;CUSTOMER_INPAYMENT;;;;;;500.000000;;;EUR;;;;Einzahlung;3f2b1c4d-0000-4000-8000-000000000001;Erika Mustermann;DE96100500000000123456;Sparen;
 2026-04-21T09:00:00.000Z;2026-04-21;DEFAULT;TRADING;BUY;FUND;Fiktiv Welt ETF;XF0000000001;2.5000000000;105.9840000000;-264.960000;-1.00;;EUR;;;;Kauf Fiktiv Welt ETF;3f2b1c4d-0000-4000-8000-000000000002;;;;
 2026-04-22T17:30:05Z;2026-04-22;DEFAULT;CASH;CARD_TRANSACTION;;Fiktiv Restaurant;;;;-27.270000;;;EUR;;;;;3f2b1c4d-0000-4000-8000-000000000003;;;;5812
+2026-05-01T08:00:00Z;2026-05-01;DEFAULT;TRADING;BUY;STOCK;Zalando;;;;-28.00;-1.00;;EUR;;;;;fictional-tr-buy-zalando;;;;
+2026-05-02T08:00:00Z;2026-05-02;DEFAULT;TRADING;BUY;STOCK;Deutsche Telekom;;;;-25.50;;;EUR;;;;;fictional-tr-buy-telekom;;;;
+2026-05-03T08:00:00Z;2026-05-03;DEFAULT;TRADING;BUY;STOCK;Netflix;;;;-62.00;;;EUR;;;;;fictional-tr-buy-netflix;;;;
+2026-05-04T08:00:00Z;2026-05-04;DEFAULT;TRADING;SELL;STOCK;Zalando;;;;31.00;;;EUR;;;;;fictional-tr-sell;;;;
+2026-05-05T08:00:00Z;2026-05-05;DEFAULT;CASH;PRIVATE_MARKET_BUY;;Fiktiv Privatfonds;;;;-20.00;;;EUR;;;;;fictional-tr-private-buy;;;;
+2026-05-06T08:00:00Z;2026-05-06;DEFAULT;CASH;PRIVATE_MARKET_SELL;;Fiktiv Privatfonds;;;;22.00;;;EUR;;;;;fictional-tr-private-sell;;;;
+2026-05-07T08:00:00Z;2026-05-07;DEFAULT;CASH;FINAL_MATURITY;;Fiktiv Anleihe A;;;;100.00;;;EUR;;;;;fictional-tr-maturity;;;;
+2026-05-08T08:00:00Z;2026-05-08;DEFAULT;CASH;TILG;;Fiktiv Anleihe B;;;;20.00;;;EUR;;;;;fictional-tr-redemption;;;;
+2026-05-09T08:00:00Z;2026-05-09;DEFAULT;CASH;CARD_ORDERING_FEE;;;;;;-5.00;;;EUR;;;;Trade Republic Bank GmbH;fictional-tr-card-fee;;;;
+2026-05-10T08:00:00Z;2026-05-10;DEFAULT;CASH;FEE;;;;;;-2.00;;;EUR;;;;Fiktive Depotbelastung;fictional-tr-fee;;;;
+2026-05-11T08:00:00Z;2026-05-11;DEFAULT;CASH;INTEREST_PAYMENT;;;;;;4.25;;-1.00;EUR;;;;Gutschrift April;fictional-tr-interest;;;;
+2026-05-12T08:00:00Z;2026-05-12;DEFAULT;CASH;DIVIDEND;;Fiktiv Stammaktie;;;;8.00;;-2.00;EUR;;;;;fictional-tr-dividend;;;;
+2026-05-13T08:00:00Z;2026-05-13;DEFAULT;CASH;DISTRIBUTION;;Fiktiv Fonds;;;;3.00;;;EUR;;;;;fictional-tr-distribution;;;;
+2026-05-14T08:00:00Z;2026-05-14;DEFAULT;CASH;DIVIDEND_EQUIVALENT_PAYMENT;;Fiktiv Zertifikat;;;;1.00;;;EUR;;;;;fictional-tr-dividend-equivalent;;;;
+2026-05-15T08:00:00Z;2026-05-15;DEFAULT;CASH;CARD_TRANSACTION;;Quarzfunken;;;;-7.10;;;EUR;;;;;fictional-tr-grocery;;;;5411
+2026-05-16T08:00:00Z;2026-05-16;DEFAULT;CASH;CARD_TRANSACTION;;Fiktiv Piko;;;;-7.20;;;EUR;;;;;fictional-tr-electronics;;;;5732
+2026-05-17T08:00:00Z;2026-05-17;DEFAULT;CASH;CARD_TRANSACTION_INTERNATIONAL;;Fiktiv Nano;;;;-7.30;;;EUR;;;;;fictional-tr-computer;;;;5045
+2026-05-18T08:00:00Z;2026-05-18;DEFAULT;CASH;CARD_TRANSACTION_REFUND;;Fiktiv Malve;;;;7.40;;;EUR;;;;;fictional-tr-drugstore-refund;;;;5912
+2026-05-19T08:00:00Z;2026-05-19;DEFAULT;CASH;CARD_TRANSACTION_REFUND_REVERSAL;;Fiktiv Mosaik;;;;-7.50;;;EUR;;;;;fictional-tr-restaurant-refund-reversal;;;;5812
+2026-05-20T08:00:00Z;2026-05-20;DEFAULT;CASH;CARD_TRANSACTION;;Fiktiv Omnium;;;;-7.60;;;EUR;;;;;fictional-tr-ambiguous;;;;5999
+2026-05-21T08:00:00Z;2026-05-21;DEFAULT;CASH;CARD_TRANSACTION;;REWE Markt;;;;-7.70;;;EUR;;;;;fictional-tr-known-shop;;;;5732
+2026-05-22T08:00:00Z;2026-05-22;DEFAULT;TRADING;FUTURE_TYPE;;Zalando;;;;-7.80;;;EUR;;;;;fictional-tr-unknown-trade;;;;
+2026-05-23T08:00:00Z;2026-05-23;DEFAULT;CASH;FUTURE_TYPE;;Netflix;;;;-7.90;;;EUR;;;;;fictional-tr-unknown-cash;;;;5812

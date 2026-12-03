@@ -22,7 +22,7 @@ const nameAtHash = (c: (typeof DEFAULT_CATEGORIES)[number]) => (c.id === "cash" 
 // Their reading has its own tests (bank-readers.test.ts), and balances.test.ts runs them through both sources.
 const ADDED_AFTER_HASH = new Set(["volksbank.sparda.csv.expected.json"]); // brief 231
 
-// Every payment of the existing bank fixtures (made-up payments in real formats), sorted by the shop list.
+// The original payments of the bank fixtures (made-up payments in real formats), sorted by the shop list.
 async function fixturePayments(): Promise<SourcePayment[]> {
   const root = new URL("fixtures/", import.meta.url);
   const banks = new URL("banks/", root);
@@ -33,7 +33,9 @@ async function fixturePayments(): Promise<SourcePayment[]> {
   const payments: SourcePayment[] = [];
   for (const url of files) {
     const file = JSON.parse(await readFile(url, "utf8"));
-    file.transactions.forEach((t: Record<string, unknown>, i: number) => {
+    // The comma Trade Republic fixture gained sorting examples after these hashes were taken.
+    const transactions = url.pathname.endsWith("/trade-republic.csv.expected.json") ? file.transactions.slice(0, 3) : file.transactions;
+    transactions.forEach((t: Record<string, unknown>, i: number) => {
       const categoryId = starterCategory({ counterparty: t.counterparty as string | null, description: t.description as string, amount: Number(t.amount) }, DEFAULT_CATEGORIES);
       payments.push({
         id: `${url.pathname.split("/").at(-1)}#${i}`, externalId: String(t.externalId), date: String(t.bookingDate),
