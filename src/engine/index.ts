@@ -61,7 +61,7 @@ export type { BankFile, BankTxn, CsvLayout, LayoutGuess, ColumnInfo } from "./re
 // ── Unknown banks (brief 20): readings to choose from, and a layout people can send us ──────────────────────
 export { readingsOfUnknownFile } from "./readers/readings.js";
 export type { FileReading, ReadingReason } from "./readers/readings.js";
-export { shareableLayout } from "./readers/share.js";
+export { looksPersonal, shareableLayout } from "./readers/share.js";
 export type { ShareableLayout, NotShareable } from "./readers/share.js";
 // ── end of unknown banks ──────────────────────────────────────────────────────────────────────────────────
 

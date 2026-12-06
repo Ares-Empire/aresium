@@ -3,12 +3,13 @@
 // text, though, and some exports put an account number or a date into it. Anything that looks personal stops the
 // sharing rather than being left out: a layout with a blanked header cell would not recognise the bank's next file.
 // A person's name cannot be told from a column name; a very long cell (more like a sentence than a column name) is
-// refused too.
+// refused too. The date and money columns need recognisable labels to rule out a payment row or title as a header.
 //
 // The inbox on the server checks the same again (brief 21: JSON under 8 KB with version 1 and no `name` or `profile`,
 // at most 80 header cells, text of at most 80 characters, column numbers 0–80, no string that looks like an IBAN, an
 // email address, a date, an amount or a long number). These checks are as strict or stricter, so what passes here
 // passes there; every string of the known bank profiles passes both.
+import { hasHeaderWords } from "./header-words.cjs";
 import { SEPARATORS } from "./csv.js";
 import { DATE_FORMATS } from "./values.js";
 import type { CsvLayout } from "./types.js";
@@ -22,6 +23,7 @@ export type NotShareableReason =
   | "tooLong" // a header cell or word longer than MAX_CELL characters
   | "tooWide" // more than MAX_COLUMNS columns
   | "tooLarge" // more than MAX_BYTES as JSON
+  | "unrecognisedHeader" // the date and money columns do not have recognisable header labels
   | "invalid"; // not a layout the readers could use
 
 export type ShareableLayout = { ok: true; layout: CsvLayout };
@@ -43,7 +45,7 @@ const AMOUNT = new RegExp(`\\d\\s*[.,]\\s*\\d|\\d\\s*${CURRENCY}|(^|[^A-Za-z])${
 const DIGIT_GROUPS = /\d[\d\s./-]*\d/g;
 const digitCount = (run: string) => run.replace(/\D/g, "").length;
 
-const LOOKS_PERSONAL: [Exclude<NotShareableReason, "tooLong" | "tooWide" | "tooLarge" | "invalid">, (text: string) => boolean][] = [
+const LOOKS_PERSONAL: [Exclude<NotShareableReason, "tooLong" | "tooWide" | "tooLarge" | "unrecognisedHeader" | "invalid">, (text: string) => boolean][] = [
   ["email", (t) => t.includes("@")],
   // Two letters, two check digits, then letters and digits in groups, with 8 or more digits (every country's IBAN
   // has), so that "since 2023 at Postbank" is not one.
@@ -130,6 +132,8 @@ export function shareableLayout(layout: CsvLayout): ShareableLayout | NotShareab
     const reason = looksPersonal(word);
     if (reason) return no(reason);
   }
+
+  if (!hasHeaderWords(header, copy)) return no("unrecognisedHeader");
 
   const shared: CsvLayout = {
     version: 1,

@@ -72,6 +72,60 @@ test("every known bank's layout can be shared, the copy has no name and reads th
   }
 });
 
+test("every CSV bank fixture with a guessed layout can be shared", async () => {
+  const withoutLayout = [];
+  for (const name of (await bankFixtures()).filter((name) => name.endsWith(".csv"))) {
+    const bytes = new Uint8Array(await readFile(new URL(`fixtures/banks/${name}`, import.meta.url)));
+    let layout: engine.CsvLayout | undefined;
+    try {
+      layout = engine.guessCsvLayout(decodeBankFile(bytes)).layout ?? undefined;
+    } catch (error) {
+      assert.equal((error as { code?: string }).code, "noTable", name);
+    }
+    if (!layout) {
+      withoutLayout.push(name);
+      continue;
+    }
+    const shared = engine.shareableLayout(layout);
+    assert.ok(shared.ok, `${name}: ${!shared.ok && shared.reason}`);
+  }
+  assert.deepEqual(withoutLayout, [
+    "comdirect.sections.csv", "commerzbank.csv", "consorsbank.csv", "dkb.2023.csv", "dkb.2024-comma.csv",
+    "postbank-old.csv", "trade-republic.semicolon.csv", "volksbank-classic.csv", "volksbank.2022.csv",
+  ]);
+});
+
+test("a guessed payment row or title is never shared as the header", async () => {
+  const rejected: [string, string[]][] = [
+    ["undated-row.csv", ["", "EUR (7)", "Example Person", "Rent payment", "Transfer"]],
+    ["pending-row.csv", ["", "", "Example Person", "Rent payment", "Transfer"]],
+    ["titleline.csv", ["Example Person", "Girokonto", "Example Bank"]],
+  ];
+  for (const [file, header] of rejected) {
+    const layout = guessed(await readFile(new URL(`fixtures/share/${file}`, import.meta.url), "utf8"));
+    assert.deepEqual(layout.header, header, file);
+    assert.deepEqual(engine.shareableLayout(layout), { ok: false, reason: "unrecognisedHeader" }, file);
+    assert.deepEqual(json(bundled.shareableLayout(layout)), { ok: false, reason: "unrecognisedHeader" }, file);
+  }
+  const headerless = guessed(await readFile(new URL("fixtures/share/normal-headerless.csv", import.meta.url), "utf8"));
+  assert.deepEqual(headerless.header, []);
+  assert.ok(engine.shareableLayout(headerless).ok);
+});
+
+test("sharing requires whole header labels at the mapped column positions", () => {
+  const layout = { ...fiktivbank, header: ["Datum", "Betrag", "Name"], columns: { date: 0, amount: 1 } };
+  assert.ok(engine.shareableLayout(layout).ok);
+  for (const changed of [
+    { ...layout, header: ["Urlaub geplant", "Betrag", "Name"] },
+    { ...layout, header: ["Datum", "Offener Betrag für die Miete", "Name"] },
+    { ...layout, columns: { date: 1, amount: 0 } },
+    { ...layout, columns: { date: 0, amount: 3 } },
+    { ...layout, columns: { date: 0, debit: 1, credit: 2 } },
+  ]) {
+    assert.deepEqual(engine.shareableLayout(changed), { ok: false, reason: "unrecognisedHeader" });
+  }
+});
+
 test("a layout whose header or status words look personal is refused, not sent with less", () => {
   const withHeader = (i: number, cell: string) => {
     const header = [...fiktivbank.header];
@@ -148,7 +202,9 @@ test("the bank's name never travels, a layout over 8 KB is refused, and column n
   assert.ok(named.ok && !JSON.stringify(named.layout).includes("Musterstadt"));
 
   const words = (prefix: string) => Array.from({ length: 80 }, (_, i) => `${prefix}${"x".repeat(45)}${String.fromCharCode(97 + (i % 26))}`);
-  const large = { ...fiktivbank, header: words("Spalte"), skipStatus: words("vorgemerkt") };
+  const header = words("Spalte");
+  fiktivbank.header.forEach((cell, index) => { header[index] = cell; });
+  const large = { ...fiktivbank, header, skipStatus: words("vorgemerkt") };
   assert.ok(JSON.stringify(large).length > MAX_BYTES);
   assert.deepEqual(engine.shareableLayout(large), { ok: false, reason: "tooLarge" });
   assert.equal(engine.shareableLayout({ ...large, skipStatus: undefined }).ok, true, "80 header cells alone fit");

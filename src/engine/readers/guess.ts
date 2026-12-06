@@ -9,46 +9,8 @@ import {
   addAmounts, DATE_FORMATS, headerKey, normalizeIban, parseAmountStrict, parseDate, sameAmount,
   type DateFormat, type NumberFormat,
 } from "./values.js";
+import { wordScore, type Role } from "./header-words.cjs";
 import type { BankTxn, ColumnInfo, ColumnKind, CsvLayout, LayoutGuess } from "./types.js";
-
-type Role = "date" | "valueDate" | "amount" | "debit" | "credit" | "balance" | "counterparty" | "text" | "kind"
-  | "iban" | "accountIban" | "currency" | "reference" | "status";
-
-// Header words per role, compared as header keys (lower case, umlauts spelled out, no punctuation). The
-// longest word that fits decides, so "Buchungstext" is the booking type, not a date ("buchung") or text ("text").
-const WORDS: Record<Role, string[]> = {
-  date: ["buchungstag", "buchungsdatum", "buchung", "datum", "date", "bookingdate", "completeddate", "transactiondate",
-    "umsatztag", "belegdatum", "booked", "tag"],
-  valueDate: ["valuta", "valutadatum", "wertstellung", "wert", "valuedate"],
-  amount: ["betrag", "umsatz", "amount", "summe", "value", "total", "betrageur", "amounteur"],
-  debit: ["soll", "belastung", "debit", "ausgang", "ausgabe", "moneyout", "paidout", "withdrawal", "lastschrift"],
-  credit: ["haben", "gutschrift", "credit", "eingang", "einnahme", "moneyin", "paidin", "deposit"],
-  balance: ["saldo", "kontostand", "balance", "guthaben", "saldonachbuchung", "runningbalance"],
-  counterparty: ["zahlungsbeteiligter", "namezahlungsbeteiligter", "beguenstigter", "zahlungspflichtiger", "empfaenger",
-    "auftraggeber", "name", "payee", "payer", "partner", "partnername", "merchant", "counterparty", "haendler",
-    "gegenpartei", "gegenseite", "beguenstigterzahlungspflichtiger", "auftraggeberempfaenger", "recipient", "sender"],
-  text: ["verwendungszweck", "zweck", "purpose", "reference", "paymentreference", "referenz", "memo", "description",
-    "beschreibung", "details", "buchungsdetails", "text", "notes", "notiz", "betreff", "vorgangverwendungszweck",
-    "information", "buchungsinformation"],
-  kind: ["buchungstext", "umsatzart", "vorgang", "type", "transactiontype", "art", "buchungsart", "umsatztyp", "typ"],
-  iban: ["iban", "kontonummer", "accountnumber", "konto", "partneriban", "ibanzahlungsbeteiligter", "kontonummeriban"],
-  accountIban: ["auftragskonto", "ibanauftragskonto", "eigeneiban", "ownaccount"],
-  currency: ["waehrung", "currency", "ccy"],
-  reference: ["transactionid", "transaktionsid", "transaktionscode", "referenznummer", "buchungsreferenz", "id"],
-  status: ["status", "state", "zustand", "info"],
-};
-
-function wordScore(header: string, role: Role): number {
-  const key = headerKey(header);
-  let best = 0;
-  for (const word of WORDS[role]) {
-    // Short words must be the whole name ("id", "art", "tag", "soll", "typ"; "Soll (EUR)" too), longer ones may
-    // be part of it.
-    const fits = word.length <= 4 ? key === word || key === `${word}eur` : key.includes(word);
-    if (fits && word.length > best) best = word.length;
-  }
-  return best;
-}
 
 const hasLetter = (v: string) => /\p{L}/u.test(v);
 const DE_DECIMAL = /\d,\d{1,2}(?!\d)/;

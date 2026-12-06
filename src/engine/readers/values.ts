@@ -107,13 +107,7 @@ export function normalizeIban(value: string): string | null {
   return rest === 1 ? v : null;
 }
 
-// Header names compared without case, umlauts, punctuation or spacing: "Betrag (€)" and "Betrag (EUR)" are both
-// "betrageur", "Zahlungspflichtige*r" is "zahlungspflichtiger".
-export function headerKey(name: string): string {
-  return name.normalize("NFC").toLowerCase()
-    .replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss").replace(/€/g, "eur")
-    .replace(/[^a-z0-9]/g, "");
-}
+export { headerKey } from "./header-words.cjs";
 
 // Text cells joined with single spaces.
 export function cleanText(...parts: (string | undefined)[]): string {
