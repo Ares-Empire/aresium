@@ -137,7 +137,7 @@ test("the sharing-only header words don't change how files are guessed", () => {
   assert.ok(hasHeaderWords(["Datum", "Brutto"], { date: 0, amount: 1 }));
   assert.ok(hasHeaderWords(["Started Date", "Amount"], { date: 0, amount: 1 }));
 
-  // An earlier column plainly called "Date" stays the booking date next to "Started Date".
+  // A later column plainly called "Date" stays the booking date next to "Started Date".
   const started = guessed("Started Date;Date;Amount;Description\n01.02.2026;03.02.2026;-10,00;Example Shop\n"
     + "02.02.2026;04.02.2026;-11,50;Example Cafe\n05.02.2026;06.02.2026;250,00;Example Salary\n");
   assert.equal(started.columns.date, 1);
