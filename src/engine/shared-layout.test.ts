@@ -8,6 +8,7 @@ import { bundleEngine } from "../../scripts/build-engine.js";
 import { decodeBankFile } from "./readers/decode.js";
 import { readCsv } from "./readers/table.js";
 import { BANK_PROFILES } from "./readers/bank-profiles.js";
+import { hasHeaderWords, wordScore } from "./readers/header-words.cjs";
 import { looksPersonal, MAX_BYTES, MAX_CELL } from "./readers/share.js";
 import * as engine from "./index.js";
 
@@ -91,7 +92,8 @@ test("every CSV bank fixture with a guessed layout can be shared", async () => {
   }
   assert.deepEqual(withoutLayout, [
     "comdirect.sections.csv", "commerzbank.csv", "consorsbank.csv", "dkb.2023.csv", "dkb.2024-comma.csv",
-    "postbank-old.csv", "trade-republic.semicolon.csv", "volksbank-classic.csv", "volksbank.2022.csv",
+    "paypal-statement-de.csv", "postbank-old.csv", "trade-republic.semicolon.csv", "volksbank-classic.csv",
+    "volksbank.2022.csv",
   ]);
 });
 
@@ -124,6 +126,25 @@ test("sharing requires whole header labels at the mapped column positions", () =
   ]) {
     assert.deepEqual(engine.shareableLayout(changed), { ok: false, reason: "unrecognisedHeader" });
   }
+});
+
+test("the sharing-only header words don't change how files are guessed", () => {
+  // Sharing accepts "Brutto"/"Gross" over the amount and "Started Date" over the date; the guesser's scores must stay
+  // as they were before brief 404, so which column a file's amounts and dates come from doesn't change for sharing.
+  assert.equal(wordScore("Brutto", "amount"), 0);
+  assert.equal(wordScore("Gross", "amount"), 0);
+  assert.equal(wordScore("Started Date", "date"), 0);
+  assert.ok(hasHeaderWords(["Datum", "Brutto"], { date: 0, amount: 1 }));
+  assert.ok(hasHeaderWords(["Started Date", "Amount"], { date: 0, amount: 1 }));
+
+  // An earlier column plainly called "Date" stays the booking date next to "Started Date".
+  const started = guessed("Started Date;Date;Amount;Description\n01.02.2026;03.02.2026;-10,00;Example Shop\n"
+    + "02.02.2026;04.02.2026;-11,50;Example Cafe\n05.02.2026;06.02.2026;250,00;Example Salary\n");
+  assert.equal(started.columns.date, 1);
+  // An unsigned Gross column doesn't win over a Debit/Credit pair, so money out stays negative.
+  const gross = engine.guessCsvLayout("Date;Gross;Debit;Credit;Description\n01.02.2026;10,00;10,00;;Example Shop\n"
+    + "02.02.2026;250,00;;250,00;Example Salary\n03.02.2026;11,50;11,50;;Example Cafe\n");
+  assert.deepEqual([gross.layout!.columns.amount, gross.layout!.columns.debit, gross.layout!.columns.credit], [undefined, 2, 3]);
 });
 
 test("a layout whose header or status words look personal is refused, not sent with less", () => {
