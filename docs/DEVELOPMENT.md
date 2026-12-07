@@ -44,7 +44,8 @@ loads it next to the engine; the engine bundle and the server do not include it.
 The current dashboard is served by `npm run web` (`src/web/server.ts`, static files in `web/public`).
 The dashboard and API support English and German via the language button and `Accept-Language`.
 The contact form has dedicated language routes (`/contact` English, `/kontakt` German, open to everyone: `src/web/contact-page.ts`;
-"Get the app" is `/contact?topic=access`). See [the API contract](API-DATA.md#language), the wording in `src/lib/texts.ts`, and
+"Get the app" is `/contact?topic=access`; everything links to `/app`, which sends visitors there until the App Store
+release and to the store after it: `APP_STORE` in `src/web/links.ts`). See [the API contract](API-DATA.md#language), the wording in `src/lib/texts.ts`, and
 [deployment steps](../deploy/README.md). Run `npm ci`, `npm test` and `npm run typecheck` before deploying.
 
 ## Brief 218: local demo, without a database

@@ -76,8 +76,11 @@ auth.ares-empire.de; see ares-empire `docs/ACCOUNTS.md`).
 - `src/web/login-page.ts` — `/login` (start screen with links to the iPhone app and demo) and
   `/login/email` (email + password). Sign-up and password reset live on the hub.
 - `src/web/contact-page.ts` — `/contact` (English) and `/kontakt` (German), open to everyone: Aresium's contact form,
-  also where visitors ask for the iPhone app (`?topic=access`, linked from the front page and the demo as `GET_APP`
-  in `src/web/links.ts`). Its look mirrors the iPhone app's Contact & support. It is dark until the website is switched
+  also where visitors ask for the iPhone app until the App Store release (`?topic=access`, reached through `/app`,
+  `GET_APP` in `src/web/links.ts`, which the front page, the demo, the README, the owner's portfolio and the hub link to).
+- `/login` without a session is the app's page (`welcomePage`): the badge or request button, the demo, four store
+  screenshots with made-up data from `web/public/site/`, three points. Search engines may show it, unless it carries a
+  refusal. Its look mirrors the iPhone app's Contact & support. It is dark until the website is switched
   to light (`web/public/app/appearance.js` remembers the choice), and its words address no one (no you/du).
   The browser posts straight to the account server's `contact` collection (ares-empire `docs/ACCOUNTS.md` → Website
   contact form); `web/public/forms/contact-form.js` sends it and knows no app or language (data attributes on the

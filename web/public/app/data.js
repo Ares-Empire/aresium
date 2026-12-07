@@ -9,9 +9,9 @@
   const DEMO = location.pathname === "/demo";
   const DEMO_REFUSAL = window.AresiumLanguage?.t("Log in to save changes. This demo uses sample data.")
     || "Log in to save changes. This demo uses sample data.";
-  // Where the band's "Get the app" goes: Aresium's own contact form with "Get the app" chosen, as GET_APP in
-  // src/web/links.ts (the front page's button).
-  const GET_APP = "/contact?topic=access";
+  // Where the band's "Get the app" goes: aresium.de/app, as GET_APP in src/web/links.ts; the server sends it on to the
+  // App Store once 1.0 is out, to the contact form with "Get the app" chosen before.
+  const GET_APP = "/app";
 
   function adaptDashboard(data) {
     if (!data || data.version !== 2)
