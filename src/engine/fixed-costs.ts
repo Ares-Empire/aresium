@@ -259,7 +259,11 @@ function splitCombined(payments: Payment[]): Series[] {
         }
         // Two anchors need a recurring extra to establish the series, at any cadence (T883, and its
         // monthly twin from the PR 6 review). Other larger payments on the usual day could just be
-        // visits to the same shop.
+        // visits to the same shop. Known limits (PR 6 fix check, 2026-12-07): a real fee paid twice on
+        // its own and once inside a combined booking waits for a third standalone payment; and the
+        // recurring-extra loop above can still carry slots from a half-yearly/yearly candidate that the
+        // overlap check in fixedCostEntries later drops (two similar same-day amounts plus two similar
+        // larger ones half a year apart; older than PR 6). Harm: a small false fixed cost, removable.
         if (seed.length >= 3) {
           for (const p of remaining) {
             const slot = period(p.date, usual);

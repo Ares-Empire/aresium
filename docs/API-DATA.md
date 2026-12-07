@@ -69,7 +69,7 @@ interface Txn {
   place: string; city: string;
   categoriesIn: string[];            // money out and covered cash: primary and tagged spending categories, without duplicates
   incomeBuckets: string[];           // money in only: primary and tagged categories; unsorted money in uses Uncategorised
-  uncountedCurrency?: string;        // only on a payment not in euros (e.g. "GBP"): amount is in that currency, counted nowhere
+  uncountedCurrency?: string;        // only on a payment not in euros (e.g. "GBP"): amount in that currency, left out of spending and income totals
 }
 
 interface Totals {
