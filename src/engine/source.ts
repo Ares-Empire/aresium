@@ -1,7 +1,8 @@
 // Stored payments → the dashboard's source (DashboardSource), the step before buildDashboard. Pure: inputs in,
 // result out, no clock. The server runs it on its database rows (src/data/queries.ts → getDashboardSource, which
 // applies its icons and colours first); the iPhone app runs it on the payments it stores.
-import type { Category, DashboardSource, Month, PaymentLink, SourceTxn } from "../data/dashboard.js";
+import type { Category, Month, PaymentLink } from "../data/dashboard.js";
+import type { DashboardSource, SourceTxn } from "./dashboard.js";
 import { foldPaypalConversions, isPaypalBankFunding } from "./paypal.js";
 import { daysInMonth, parseDay } from "./dates.js";
 import { cashView, countReceipts, withReceiptRows, type ReceiptRow } from "./receipts/count.js";
@@ -22,6 +23,7 @@ export type SourcePayment = {
   date: string;
   /** Negative = money out, in `currency`. */
   amount: number;
+  /** ISO currency code. Older JSON without it is read as EUR. */
   currency: string;
   /** The account's balance after this payment, when the export gives one (banks do, PayPal does not). */
   balance?: number | null;
@@ -108,6 +110,7 @@ function checked(transactions: readonly SourcePayment[]): SourcePayment[] {
 
 // What the dashboard counts: PayPal's bank-funding rows left out, foreign-currency purchases at their euro cost.
 const counted = (ordered: SourcePayment[]) => foldPaypalConversions(ordered.filter((p) => !isPaypalBankFunding(p)));
+const foreignCurrency = (p: SourcePayment) => p.currency === "EUR" ? undefined : p.currency ?? undefined;
 
 /** PayPal purchases in a foreign currency that have no euro conversion row (their export ids), for a warning. */
 export function unmatchedPaypalConversions(transactions: readonly SourcePayment[]): string[] {
@@ -122,7 +125,10 @@ export function buildDashboardSource(input: DashboardSourceInput): DashboardSour
   const paybacks = countPaybacks(input.transactions, stored, input.categories, input.subtractPaybacks !== false);
   const storedPayments = new Set(stored);
   // Receipts and cash entries (the phone's; the server never sends them, so its source stays as it was).
-  const fromReceipts = input.receipts ? countReceipts(stored, input.receipts, new Set(input.transactions.map((p) => p.id))) : null;
+  const fromReceipts = input.receipts
+    ? countReceipts(stored.filter((p) => foreignCurrency(p) === undefined), input.receipts,
+      new Set(input.transactions.map((p) => p.id)))
+    : null;
   const payments: ReceiptRow[] = fromReceipts?.rows.length ? withReceiptRows(stored, fromReceipts.rows) : stored;
 
   // A payment counts under its category; with none (or a name not on the list) it is "Uncategorised".
@@ -136,6 +142,7 @@ export function buildDashboardSource(input: DashboardSourceInput): DashboardSour
   for (const p of payments) {
     const category = categoryOf(p);
     if (category === null) hasUncategorised = true;
+    if (foreignCurrency(p) !== undefined) continue;
     const name = category ?? UNCATEGORISED.name;
     const amount = (storedPayments.has(p) ? paybacks.marks.get(p.id)?.counted : undefined) ?? p.amount;
     // A zero-cent net must stay zero, independent of stored row order.
@@ -157,6 +164,7 @@ export function buildDashboardSource(input: DashboardSourceInput): DashboardSour
     tags: [...(p.tags ?? [])], // extra ("Add") categories: shown there, never re-summed into totals
     place: p.counterparty || p.description,
     city: p.city ?? "",
+    ...(foreignCurrency(p) !== undefined ? { uncountedCurrency: foreignCurrency(p) } : {}),
     // Receipts only (briefs 30, 32): marks only when receipts are given, so the server's JSON stays as it was.
     ...(p.receiptId !== undefined ? { receiptId: p.receiptId } : {}),
     ...(p.provisional ? { provisional: true } : {}),

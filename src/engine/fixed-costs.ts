@@ -1,5 +1,6 @@
 // Port of the app's FixedCosts.swift (briefs 208, 216 and 217). Integer cents and UTC days throughout.
-import type { Category, Dashboard, Txn } from "../data/dashboard.js";
+import type { Category } from "../data/dashboard.js";
+import type { Dashboard, Txn } from "./dashboard.js";
 export type LedgerSide = "expenses" | "income";
 export type Cadence = "monthly" | "quarterly" | "halfYearly" | "yearly";
 export interface FixedCostMark {
@@ -305,7 +306,8 @@ export function fixedCostEntries(
     transactions: NamedTxn[]
   },
   marks: FixedCostMark[] = []): FixedCostEntry[] {
-  const bank = dashboard.transactions.filter((t) => t.receiptId === undefined && t.coveredBy === undefined);
+  const bank = dashboard.transactions.filter((t) =>
+    t.receiptId === undefined && t.coveredBy === undefined && t.uncountedCurrency === undefined);
   const reference = bank.map((p) => p.date).sort().at(-1);
   if (!reference)
     return [];
@@ -410,9 +412,17 @@ export function fixedCostList(entries: FixedCostEntry[], side: LedgerSide): Fixe
   };
 }
 export function monthlyAverage(dashboard: Dashboard, side: LedgerSide) {
-  const earliest = dashboard.transactions.map((t) => t.date).sort()[0];
+  const dates = dashboard.transactions.filter((t) => t.uncountedCurrency === undefined).map((t) => t.date).sort();
+  const hasExcluded = dates.length !== dashboard.transactions.length;
+  if (hasExcluded && !dates.length)
+    return null;
+  const earliest = dates[0];
   const late = Number(earliest?.slice(8)) > 7;
-  const months = dashboard.months.filter((m) => !m.partial && !(late && m.key === earliest.slice(0, 7)))
+  // Foreign-only months still show their payments but cannot extend the range averaged in euros.
+  const from = hasExcluded ? earliest?.slice(0, 7) : undefined;
+  const through = hasExcluded ? dates.at(-1)?.slice(0, 7) : undefined;
+  const months = dashboard.months.filter((m) => !m.partial && !(late && m.key === earliest?.slice(0, 7))
+    && (from === undefined || m.key >= from) && (through === undefined || m.key <= through))
     .sort((a, b) => a.key.localeCompare(b.key));
   if (months.length < 2)
     return null;
