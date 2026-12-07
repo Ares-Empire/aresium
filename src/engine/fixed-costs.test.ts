@@ -288,6 +288,17 @@ test(
     assert.deepEqual(find(purchases), []);
   });
 test(
+  "a monthly series cannot be inferred from one larger purchase and two close amounts",
+  () => {
+    // The PR 6 review's case: T883's mechanism at a monthly cadence.
+    const purchases = [
+      row("purchase0", "2026-07-24", -6.67),
+      row("purchase1", "2026-08-24", -5.23),
+      row("purchase2", "2026-09-24", -19.26)
+    ];
+    assert.deepEqual(find(purchases), []);
+  });
+test(
   "Swift quarterly combined bookings obey phase and allocate only extras",
   () => {
     const e = find(

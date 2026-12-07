@@ -257,9 +257,10 @@ function splitCombined(payments: Payment[]): Series[] {
             }
           }
         }
-        // Two quarterly anchors need a recurring extra to establish the series. Other
-        // larger payments on the usual day could just be visits to the same shop.
-        if (cadence !== "quarterly" || seed.length >= 3) {
+        // Two anchors need a recurring extra to establish the series, at any cadence (T883, and its
+        // monthly twin from the PR 6 review). Other larger payments on the usual day could just be
+        // visits to the same shop.
+        if (seed.length >= 3) {
           for (const p of remaining) {
             const slot = period(p.date, usual);
             if (ownIDs.has(p.row.id) || reserved.has(p.row.id) || !canCarry(p) || occupied.has(slot))
