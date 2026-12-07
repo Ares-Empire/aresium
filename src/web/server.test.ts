@@ -17,6 +17,7 @@ const owner = {
 };
 writeFileSync(process.env.ARES_OWNER_FILE, JSON.stringify(owner));
 const { handleRequest } = await import("./server.js");
+const { APP_STORE } = await import("./links.js");
 rmSync(process.env.ARES_OWNER_FILE);
 const approved = { id: "test-server-user", approved: true, services: ["aresium"] };
 const authResponse = (status: number, record: unknown = approved) => new Response(JSON.stringify({ record }), { status });
@@ -605,11 +606,14 @@ test("unexpected API failures return a translated JSON sentence", async (t) => {
   }
 });
 
-test("login pages ask search engines to skip them and link the privacy policy and imprint on the hub", async () => {
+test("the login form asks search engines to skip it, the front page may be found; both link the hub's privacy policy and imprint", async () => {
   for (const path of ["/login", "/login/email"]) {
     const result = await request(path);
     assert.equal(result.status, 200);
-    assert.match(result.body, NOINDEX_IN_HEAD, path);
+    if (path === "/login")
+      assert.doesNotMatch(result.body, /noindex/, path);
+    else
+      assert.match(result.body, NOINDEX_IN_HEAD, path);
     assert.ok(result.body.includes('<a href="https://www.ares-empire.de/privacy">Privacy</a>'), path);
     assert.ok(result.body.includes('<a href="https://www.ares-empire.de/imprint">Imprint</a>'), path);
   }
@@ -721,7 +725,7 @@ test("the contact form is open to everyone, in its language, with its own policy
   assert.equal(fetch.mock.callCount(), 0);
 });
 
-test("?topic=access opens the contact form on Get the app; the front page and the demo's band link there", async (t) => {
+test("?topic=access opens the contact form on Get the app", async () => {
   const app = await request("/contact?topic=access");
   assert.match(app.body, /<option value="access" selected [^>]*>Get the app</);
   const german = await request("/kontakt?topic=access");
@@ -729,11 +733,31 @@ test("?topic=access opens the contact form on Get the app; the front page and th
   const other = await request("/contact?topic=%3Cscript%3E");
   assert.match(other.body, /<option value="question" selected/);
   assert.doesNotMatch(other.body, /%3Cscript|<script>/i);
-  t.mock.method(globalThis, "fetch", async () => authResponse(401));
+});
+
+test("aresium.de/app is the one address for the app: the request form until APP_STORE is set", async (t) => {
+  assert.equal(APP_STORE, null, "set APP_STORE only on release day; then update this test to the store's address");
+  const fetch = t.mock.method(globalThis, "fetch", async () => authResponse(401));
+  for (const path of ["/app", "/app/"]) {
+    const sent = await request(path);
+    assert.equal(sent.status, 303);
+    assert.equal(sent.headers.location, "/contact?topic=access");
+  }
+  assert.equal(fetch.mock.callCount(), 0, "the address needs no login");
   const front = await request("/login", { cookie: "aresium_session=test-get-app" });
-  assert.match(front.body, /<a class="button" href="\/contact\?topic=access">Get the iPhone app<\/a>/);
+  assert.match(front.body, /<a class="button" href="\/app">Get the iPhone app<\/a>/);
+  assert.match(front.body, /<a href="\/demo">Try it in the browser<\/a>/);
+  assert.doesNotMatch(front.body, /noindex/, "the app's page may be found");
+  for (const shot of ["01-numbers", "02-overview", "03-import", "04-payment"]) {
+    assert.match(front.body, new RegExp(`<img src="/site/${shot}.jpg"`));
+    const file = await request(`/site/${shot}.jpg`);
+    assert.equal(file.status, 200);
+    assert.equal(file.headers["content-type"], "image/jpeg");
+  }
+  const badge = await request("/site/app-store-badge.svg");
+  assert.equal(badge.status, 200);
   const demo = await request("/app/data.js");
-  assert.match(demo.body, /const GET_APP = "\/contact\?topic=access";/);
+  assert.match(demo.body, /const GET_APP = "\/app";/);
 });
 
 test("the contact form answers only GET and HEAD; anything else stays behind the login", async (t) => {

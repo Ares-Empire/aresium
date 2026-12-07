@@ -21,6 +21,7 @@ import { categorizeAll } from "../sync/categorize.js";
 import { sessionCookie, clearCookie, sessionToken } from "./auth.js";
 import { welcomePage, loginPage, loginUnavailablePage } from "./login-page.js";
 import { CONTACT_CSP, CONTACT_PAGES, contactPage, topicFrom } from "./contact-page.js";
+import { APP_STORE, GET_APP, REQUEST_APP } from "./links.js";
 import { bearerToken, empireBearerAccess, empireLogin, empireMode, empireTokenAccess } from "./empire-auth.js";
 import { requestLanguage, text } from "../lib/texts.js";
 import { importErrorText } from "../import/errors.js";
@@ -50,7 +51,8 @@ const MIME: Record<string, string> = {
 // (scripts, styles, fonts, pictures) are public for it: they hold no data. "/" stays behind the login, so made-up
 // numbers never stand where your own would.
 // The contact form's script and styles (/forms/) are public for the same reason.
-const PUBLIC_DIRS = ["/app/", "/vendor/", "/fonts/", "/brand/", "/forms/"];
+// The front page's screenshots and Apple's badge (/site/) are made-up data and public files too.
+const PUBLIC_DIRS = ["/app/", "/vendor/", "/fonts/", "/brand/", "/forms/", "/site/"];
 export const isPublicFile = (path: string) => PUBLIC_DIRS.some((dir) => path.startsWith(dir)) || path === "/favicon.svg";
 
 export async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -150,6 +152,9 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
         res.end(contactPage(contactLanguage, topicFrom(url.searchParams.get("topic"))));
         return;
       }
+      // aresium.de/app: the App Store once 1.0 is out, the TestFlight request form before (links.ts, GET_APP).
+      if (url.pathname === GET_APP || url.pathname === `${GET_APP}/`)
+        return redirect(APP_STORE ?? REQUEST_APP);
       if (url.pathname === "/demo/")
         return redirect("/demo");      // the page's relative paths need no slash
       if (url.pathname === "/demo")
