@@ -154,7 +154,7 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
       }
       // aresium.de/app: the App Store once 1.0 is out, the TestFlight request form before (links.ts, GET_APP).
       if (url.pathname === GET_APP || url.pathname === `${GET_APP}/`)
-        return redirect(APP_STORE ?? REQUEST_APP);
+        return redirect(APP_STORE ?? REQUEST_APP[language]);
       if (url.pathname === "/demo/")
         return redirect("/demo");      // the page's relative paths need no slash
       if (url.pathname === "/demo")

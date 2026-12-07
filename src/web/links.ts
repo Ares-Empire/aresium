@@ -17,9 +17,11 @@ export const CONTACT_PATHS: Record<PageLanguage, string> = { en: "/contact", de:
 // Apple's badge instead of the request button while /app sends visitors to the store.
 export const APP_STORE: string | null = null;
 
-// Until then visitors ask for a TestFlight invite: the contact form with "Get the app" chosen (owner, 2026-10-30: each
-// app gets its own form instead of the hub's).
-export const REQUEST_APP = `${CONTACT_PATHS.en}?topic=access`;
+// Until then visitors ask for a TestFlight invite: the contact form with "Get the app" chosen, in the browser's
+// language (owner, 2026-10-30: each app gets its own form instead of the hub's).
+export const REQUEST_APP: Record<PageLanguage, string> = {
+  en: `${CONTACT_PATHS.en}?topic=access`, de: `${CONTACT_PATHS.de}?topic=access`,
+};
 
 // The one address everything links to for the app (owner, 2026-12-07): aresium.de/app, which the server sends on to
 // APP_STORE once it is set and to REQUEST_APP before. Linked from the front page, the demo's band

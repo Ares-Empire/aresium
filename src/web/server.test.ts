@@ -743,6 +743,8 @@ test("aresium.de/app is the one address for the app: the request form until APP_
     assert.equal(sent.status, 303);
     assert.equal(sent.headers.location, "/contact?topic=access");
   }
+  const german = await request("/app", { "accept-language": "de-DE,de;q=0.9,en;q=0.5" });
+  assert.equal(german.headers.location, "/kontakt?topic=access");
   assert.equal(fetch.mock.callCount(), 0, "the address needs no login");
   const front = await request("/login", { cookie: "aresium_session=test-get-app" });
   assert.match(front.body, /<a class="button" href="\/app">Get the iPhone app<\/a>/);
