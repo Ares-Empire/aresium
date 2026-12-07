@@ -1,4 +1,4 @@
-import { buildDashboard, type DashboardSource } from "../data/dashboard.js";
+import { buildDashboard, type DashboardSource } from "./dashboard.js";
 import { fixedCostEntries, fixedCostList, monthlyAverage, type FixedCostMark } from "./fixed-costs.js";
 import { merchantKey, cardMerchant, type SortingPayment } from "./sorting/merchant.js";
 import { quickSortGroups } from "./quick-sort.js";

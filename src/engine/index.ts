@@ -5,7 +5,7 @@ import { parseCamt as camt } from "../import/camt.js";
 import { parsePaypalCsv as paypal } from "./readers/paypal.js";
 import type { NormalizedTxn, ParsedFile } from "../import/types.js";
 
-export { buildDashboard } from "../data/dashboard.js";
+export { buildDashboard } from "./dashboard.js";
 export { DEFAULT_CATEGORIES, BUILT_IN_CATEGORIES, CATEGORY_LOOK, CUSTOM_CATEGORY_LOOK, categoryLook } from "./categories.js";
 export type { Category, CategoryKind, CategoryLook } from "./categories.js";
 export { merchantKey, cardMerchant } from "./sorting/merchant.js";

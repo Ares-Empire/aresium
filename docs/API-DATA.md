@@ -69,6 +69,7 @@ interface Txn {
   place: string; city: string;
   categoriesIn: string[];            // money out and covered cash: primary and tagged spending categories, without duplicates
   incomeBuckets: string[];           // money in only: primary and tagged categories; unsorted money in uses Uncategorised
+  uncountedCurrency?: string;        // only on a payment not in euros (e.g. "GBP"): amount in that currency, left out of spending and income totals
 }
 
 interface Totals {
@@ -169,8 +170,13 @@ keep exactly the same JSON.
   `null`. These fields are internal source fields, not additional `/api/data` fields.
 - **Foreign currency** (PayPal, decided 2026-10-24): a purchase in another currency counts at its euro cost (the
   euro row of PayPal's "Allgemeine Währungsumrechnung" with the purchase's code), keeping its category; both
-  conversion rows are left out of every figure (`src/engine/paypal.ts`). Without a euro row the rows stay as they
-  are and the server logs the code. Every amount the API sends is in euros. PayPal's bank-funding rows
+  conversion rows are left out of every figure (`src/engine/paypal.ts`). Without a euro row the purchase is listed
+  in its own currency and the server logs the code. Any payment still not in euros (that PayPal purchase, or a bank
+  row in another currency; T892, 2026-12-07) carries `uncountedCurrency` with its currency code, keeps its own
+  `amount`, and counts in no total, category, average or fixed cost. Every other amount the API sends is in euros.
+  Known limits (PR 6 review): `src/data/dashboard.ts`'s `buildDashboard` alone still counts such rows (the live
+  paths go through `src/engine/dashboard.ts`), and so do `scripts/check-balances.ts`, the web client's lists,
+  `selectionSummary` and the balances (`src/engine/balances.ts`, which add every account's balance). PayPal's bank-funding rows
   ("Bankgutschrift auf PayPal-Konto"; in English exports "Bank Deposit to PP Account", "General Card Deposit" and
   PayPal's other funding names, since 2026-10-27) are left out too: the purchase is the PayPal row itself.
 - **Where it is computed** (2026-10-27): stored payments → the dashboard's source is the shared engine's
