@@ -265,6 +265,29 @@ test(
     }
   });
 test(
+  "a quarterly membership can recur at a shop with variable purchases",
+  () => {
+    const membership = rows(["2026-03-24", "2026-06-24", "2026-09-24"], -65, "membership");
+    const purchases = [
+      row("purchase1", "2026-04-24", -12.19),
+      row("purchase2", "2026-05-24", -37.52),
+      row("purchase3", "2026-07-24", -23.06),
+      row("purchase4", "2026-08-24", -7.58)
+    ];
+    const e = find([...membership, ...purchases]);
+    assert.equal(e.length, 1);
+    assert.equal(e[0].cadence, "quarterly");
+    assert.deepEqual(e[0].ids, ["membership2", "membership1", "membership0"]);
+  });
+test(
+  "a third quarter cannot be inferred from one variable purchase and two close amounts",
+  () => {
+    const amounts = [21.82, 41.71, 13.55, 29.98, 27.47, 6.67, 19.26, 26.35, 5.23];
+    const purchases = amounts.map((amount, i) =>
+      row("purchase" + i, `2026-${String(i + 3).padStart(2, "0")}-24`, -amount));
+    assert.deepEqual(find(purchases), []);
+  });
+test(
   "Swift quarterly combined bookings obey phase and allocate only extras",
   () => {
     const e = find(
