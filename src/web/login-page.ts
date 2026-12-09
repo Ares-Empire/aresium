@@ -1,6 +1,7 @@
 // The login pages — self-contained, on-brand dark pages (inline CSS + the Aresium mark) so they
 // pull no extra assets that would need to bypass the auth gate. Plain <form> POSTs, no JavaScript.
-// The front page for visitors (welcomePage) is the app's page: it also shows the public screenshots in /site/.
+// The front page for visitors (welcomePage) is the app's page: it also shows the public screenshots in /site/, with
+// a small inline script for them and the background (the only script on these pages).
 // Accounts are Empire accounts: signing up and password resets happen on the hub.
 import { esc } from "./html.js";
 // GET_APP: the one address for the iPhone app, aresium.de/app; APP_STORE: the store page once 1.0 is out (links.ts).
@@ -84,25 +85,53 @@ export function loginUnavailablePage(): string {
 }
 
 // /login — the front page for visitors, the app's page: what Aresium is, the App Store badge (the request button until
-// APP_STORE is set), the demo, four screenshots with made-up data and three points. Search engines may show it, unless it
-// carries a refusal. Only the owner can log in to the
-// website: he does it from the Empire hub (its hand-off, /sso) or at /login/email, which stays reachable but is not
-// linked here. Website pages stay English.
+// APP_STORE is set), the demo, the four store screenshots with made-up data and three points. Search engines may show
+// it, unless it carries a refusal. Only the owner can log in to the website: he does it from the Empire hub (its
+// hand-off, /sso) or at /login/email, which stays reachable but is not linked here. Website pages stay English.
+// The screenshots stand one at a time in a phone frame, in a row that scrolls sideways and snaps (swipe on touch). The
+// small inline script adds the arrows, dots and arrow keys, and lights the background grid's squares around a mouse
+// pointer (never on touch or with reduced motion). Without JavaScript the row still scrolls and the grid stays still.
 const SHOTS = [
-  ["01-numbers", "The month's result with its income and expenses"],
-  ["02-overview", "Overview: spending over the months, by category"],
-  ["03-import", "A bank's file imported and sorted"],
-  ["04-payment", "One payment, with money paid back by a friend"],
+  {
+    file: "01-numbers",
+    caption: "The month's result, with income and expenses",
+    alt: "The start screen: November's result, +€897, from €2,600 income and €1,703 expenses, above the months",
+  },
+  {
+    file: "02-overview",
+    caption: "Spending over the months, by category",
+    alt: "The overview: a chart of expenses from April to December, then the categories, rent first",
+  },
+  {
+    file: "03-import",
+    caption: "A bank's file imported: 42 new payments, 38 sorted on their own",
+    alt: "The month's expenses by category, with the import's summary: 42 new payments, 38 of them sorted",
+  },
+  {
+    file: "04-payment",
+    caption: "Paid back by a friend: only your share counts",
+    alt: "A €128 payment for a holiday flat, with €64 of it paid back by a friend",
+  },
 ];
 const DESCRIPTION = "Aresium reads your bank's own exports, sorts every payment and shows where the money goes. "
   + "Everything stays on your iPhone: no account, no bank login, no tracking.";
+// The background grid's square in CSS pixels; the CSS lines and the script's lit squares both use it.
+const GRID = 48;
+const CHEVRON = (path: string) =>
+  `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="${path}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>`;
 
 export function welcomePage(error = ""): string {
   const getApp = APP_STORE
     ? `<a class="badge" href="${esc(APP_STORE)}"><img src="/site/app-store-badge.svg" alt="Download on the App Store" width="150" height="50" /></a>`
     : `<a class="button" href="${GET_APP}">Get the iPhone app</a>`;
-  const shots = SHOTS.map(([file, alt]) =>
-    `<img src="/site/${file}.jpg" alt="${esc(alt)}" width="330" height="717" loading="lazy" />`).join("\n      ");
+  const count = SHOTS.length;
+  const slides = SHOTS.map(({ file, caption, alt }, i) => `<figure class="slide" role="group" aria-roledescription="slide" aria-label="${i + 1} of ${count}">
+          <div class="phone"><img src="/site/${file}.jpg" alt="${esc(alt)}" width="330" height="717"${i ? ` loading="lazy"` : ""} decoding="async" /></div>
+          <figcaption>${esc(caption)}</figcaption>
+        </figure>`).join("\n        ");
+  const dots = SHOTS.map(({ caption }, i) =>
+    `<button type="button" aria-label="Screenshot ${i + 1} of ${count}: ${esc(caption)}" aria-current="${i === 0}"${i ? ` tabindex="-1"` : ""}></button>`)
+    .join("");
   return `<!doctype html>
 <html lang="en" data-theme="dark">
 <head>
@@ -112,97 +141,212 @@ export function welcomePage(error = ""): string {
 <meta name="description" content="${esc(DESCRIPTION)}" />
 <meta property="og:title" content="Aresium" />
 <meta property="og:description" content="${esc(DESCRIPTION)}" />
-${error ? `<meta name="robots" content="noindex, follow" />\n` : ""}<style>
-  :root { color-scheme: dark; }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-    color: #f6f7fb; line-height: 1.5;
-    background: radial-gradient(70% 900px at 50% 0%, rgba(255,45,75,0.16), transparent 70%) no-repeat, #08090c;
+${error ? `<meta name="robots" content="noindex, follow" />\n` : ""}<link rel="preload" href="/fonts/Marcellus-Regular.ttf" as="font" type="font/ttf" crossorigin />
+<link rel="preload" href="/fonts/SpaceGrotesk-Variable.ttf" as="font" type="font/ttf" crossorigin />
+<style>
+  /* The name in Roman capitals (Marcellus), everything else in the Empire's Space Grotesk; both served from /fonts/
+     (SIL Open Font License, the OFL-*.txt files there). The owner chose this on 2026-12-09. */
+  @font-face { font-family: "Marcellus"; src: url("/fonts/Marcellus-Regular.ttf") format("truetype");
+    font-weight: 400; font-style: normal; font-display: fallback; }
+  @font-face { font-family: "Space Grotesk"; src: url("/fonts/SpaceGrotesk-Variable.ttf") format("truetype");
+    font-weight: 300 700; font-style: normal; font-display: swap; }
+  /* One calm red (2026-12-09: the bright pink-red with a glossy gradient and glow looked cheap). --red fills,
+     --red-ink is the lighter tone for text and focus rings, --glow is the same hue for the soft light (r, g, b). */
+  :root {
+    color-scheme: dark; --bg: #08090c; --text: #f6f7fb; --soft: #c4c8d2; --mute: #959baa;
+    --red: #b3263b; --red-hover: #c22e44; --red-ink: #e8707f; --glow: 196, 36, 58;
+    --line: rgba(255,255,255,0.05);
   }
-  html { background: #08090c; }
-  main { width: min(100%, 1040px); margin: 0 auto; padding: 64px 22px 40px; }
-  .hero { text-align: center; max-width: 560px; margin: 0 auto; }
-  .mark { width: 84px; height: 84px; object-fit: contain; display: block; margin: 0 auto 12px; }
-  h1 { margin: 0; font-size: 34px; font-weight: 700; letter-spacing: -0.02em; }
-  .lead { margin: 2px 0 14px; font-size: 17px; color: #c4c8d2; }
-  .intro { margin: 0 0 26px; font-size: 15px; color: #8b91a0; }
+  * { box-sizing: border-box; }
+  html { background: var(--bg); }
+  body {
+    margin: 0; font-family: "Space Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: var(--text); line-height: 1.5;
+    background: radial-gradient(70% 760px at 50% 0%, rgba(var(--glow), 0.12), transparent 70%) no-repeat, var(--bg);
+  }
+  /* The background grid. It stays still; the canvas lights its squares around a mouse pointer (the script). */
+  .grid {
+    position: fixed; inset: 0; z-index: 0; pointer-events: none;
+    background:
+      linear-gradient(90deg, var(--line) 1px, transparent 1px) 0 0 / ${GRID}px ${GRID}px,
+      linear-gradient(var(--line) 1px, transparent 1px) 0 0 / ${GRID}px ${GRID}px;
+    -webkit-mask-image: radial-gradient(140% 110% at 50% 0%, #000 40%, rgba(0,0,0,0.3) 100%);
+    mask-image: radial-gradient(140% 110% at 50% 0%, #000 40%, rgba(0,0,0,0.3) 100%);
+  }
+  .grid canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: none; }
+  @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+    .grid canvas { display: block; }
+  }
+  /* clip: the phone's glow is wider than a phone's screen and must not make the page scroll sideways. */
+  main {
+    position: relative; z-index: 1; width: min(100%, 1120px); margin: 0 auto; padding: 48px 16px 28px;
+    overflow-x: hidden; overflow-x: clip;
+  }
+  .top { display: grid; grid-template-columns: minmax(0, 1fr); gap: 40px; }
+  .hero { text-align: center; max-width: 480px; margin: 0 auto; }
+  h1 {
+    margin: 0 0 14px; font-family: "Marcellus", "Times New Roman", serif; font-size: 38px; line-height: 1.1;
+    font-weight: 400; letter-spacing: 0.12em; text-transform: uppercase;
+  }
+  .intro { margin: 0 0 26px; font-size: 16px; color: var(--soft); }
   .cta { display: flex; justify-content: center; }
   .button {
     display: inline-flex; align-items: center; justify-content: center; text-decoration: none;
-    min-width: 230px; height: 48px; padding: 0 24px; font-size: 15px; font-weight: 650; color: #fff;
-    border-radius: 13px; background: linear-gradient(180deg, #ff3b56, #e11030);
-    box-shadow: 0 8px 24px rgba(225,16,48,0.32); transition: filter .18s;
+    min-width: 230px; height: 48px; padding: 0 24px; font-size: 15px; font-weight: 600; color: #fff;
+    border-radius: 12px; background: var(--red);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.12), 0 1px 2px rgba(0,0,0,0.5); transition: background-color .18s;
   }
-  .button:hover { filter: brightness(1.06); }
+  .button:hover { background: var(--red-hover); }
   .badge { display: inline-block; line-height: 0; }
   .badge img { height: 50px; width: auto; }
-  .alt { margin: 14px 0 0; font-size: 13.5px; color: #8b91a0; }
-  .alt a { color: #ff5c73; text-decoration: none; }
+  .alt { margin: 14px 0 0; font-size: 14px; color: var(--mute); }
+  /* Inline padding widens the link's tap area to 44 px without moving the line. */
+  .alt a { color: var(--red-ink); text-decoration: none; padding: 12px 2px; margin: 0 -2px; }
   .alt a:hover { text-decoration: underline; }
   .err {
     margin: 0 auto 16px; max-width: 360px; padding: 9px 12px; font-size: 13px; color: #ffd7dc;
-    border-radius: 11px; background: rgba(225,16,48,0.16); border: 1px solid rgba(255,80,100,0.4);
+    border-radius: 11px; background: rgba(var(--glow), 0.16); border: 1px solid rgba(var(--glow), 0.5);
   }
-  .shots {
-    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; margin: 56px 0 0;
+
+  /* The screenshots: one at a time, each in a phone frame. --sw is the screen's width; the pictures are 660 × 1434. */
+  .shots { position: relative; --sw: min(268px, 68vw); --bz: 10px; --rim: 2px; }
+  .stage { position: relative; }
+  .stage::before {
+    content: ""; position: absolute; left: 50%; top: calc(6px + var(--bz) + var(--sw) * 1.0864);
+    width: calc(var(--sw) * 2); height: calc(var(--sw) * 2.7); transform: translate(-50%, -50%); pointer-events: none;
+    background: radial-gradient(closest-side, rgba(var(--glow), 0.18), rgba(var(--glow), 0.05) 55%, transparent);
   }
-  .shots img {
-    display: block; width: 100%; height: auto; border-radius: 22px;
-    border: 1px solid rgba(255,255,255,0.09); background: #000;
+  .track {
+    position: relative; display: flex; margin: 0 -16px; overflow-x: auto; overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory; outline: none;
   }
-  .points { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin: 48px 0 0; }
-  .points div {
-    padding: 20px 20px 22px; border-radius: 16px;
-    border: 1px solid rgba(255,255,255,0.08); background: rgba(20,21,27,0.6);
+  .shots.ready .track { scrollbar-width: none; }
+  .shots.ready .track::-webkit-scrollbar { display: none; }
+  .slide {
+    flex: 0 0 100%; margin: 0; padding: 4px 0 2px; text-align: center;
+    scroll-snap-align: center; scroll-snap-stop: always;
   }
-  h2 { margin: 0 0 6px; font-size: 15.5px; font-weight: 650; }
-  .points p { margin: 0; font-size: 14px; color: #8b91a0; }
-  footer { margin: 48px 0 0; text-align: center; font-size: 12px; color: #6b7080; }
-  footer a { color: #8b91a0; text-decoration: none; }
-  footer a:hover { color: #ff5c73; }
-  @media (max-width: 760px) {
-    main { padding-top: 44px; }
-    .shots {
-      display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 14px;
-      margin: 40px -22px 0; padding: 0 22px 6px; scrollbar-width: none;
+  .phone {
+    width: calc(var(--sw) + 2 * (var(--bz) + var(--rim))); margin: 0 auto; padding: var(--bz);
+    border: var(--rim) solid transparent; border-radius: calc(var(--sw) * 0.14 + var(--bz) + var(--rim));
+    background:
+      linear-gradient(#050507, #050507) padding-box,
+      linear-gradient(155deg, #b3b7c1, #565a64 16%, #2b2d33 42%, #3d4048 68%, #a2a6b0) border-box;
+    box-shadow: 0 0 0 1px rgba(0,0,0,0.85), 0 34px 60px -24px rgba(0,0,0,0.9);
+  }
+  .phone img {
+    display: block; width: var(--sw); height: auto; aspect-ratio: 660 / 1434;
+    border-radius: calc(var(--sw) * 0.14); background: #000;
+  }
+  .track:focus-visible .phone { box-shadow: 0 0 0 1px rgba(0,0,0,0.85), 0 0 0 4px var(--red-ink); }
+  figcaption { max-width: 380px; margin: 18px auto 0; padding: 0 16px; font-size: 15px; line-height: 1.4; color: var(--soft); }
+  .controls { display: none; align-items: center; justify-content: center; gap: 4px; margin-top: 8px; }
+  .shots.ready .controls { display: flex; }
+  .dots { display: flex; }
+  .dots button, .arrow {
+    width: 44px; height: 44px; padding: 0; margin: 0; border: 0; background: none; color: var(--text);
+    display: grid; place-items: center; cursor: pointer;
+  }
+  .dots button::before {
+    content: ""; width: 8px; height: 8px; border-radius: 4px; background: rgba(255,255,255,0.3);
+    transition: width .25s, background-color .25s;
+  }
+  .dots button:hover::before { background: rgba(255,255,255,0.55); }
+  .dots button[aria-current="true"]::before { width: 22px; background: var(--red-ink); }
+  .arrow {
+    border-radius: 50%; border: 1px solid rgba(255,255,255,0.16); background: rgba(18,19,24,0.85);
+    transition: border-color .18s, background-color .18s, opacity .18s;
+  }
+  .arrow:hover { border-color: rgba(255,255,255,0.36); background: rgba(30,31,38,0.95); }
+  .arrow[aria-disabled="true"] { opacity: 0.3; cursor: default; border-color: rgba(255,255,255,0.16); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  .points { display: grid; gap: 22px; max-width: 1040px; margin: 52px auto 0; text-align: center; }
+  h2 { margin: 0 0 4px; font-size: 15px; font-weight: 650; }
+  .points p { margin: 0 auto; max-width: 340px; font-size: 14px; color: var(--mute); }
+  footer { margin: 40px 0 0; text-align: center; font-size: 12.5px; color: #7d8392; }
+  footer a { display: inline-block; padding: 13px 3px; color: var(--mute); text-decoration: none; }
+  footer a:hover { color: var(--red-ink); }
+  a:focus-visible, button:focus-visible { outline: 2px solid var(--red-ink); outline-offset: 2px; border-radius: 8px; }
+  .arrow:focus-visible, .dots button:focus-visible { border-radius: 50%; }
+
+  @media (min-width: 760px) {
+    .points {
+      grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 36px; margin-top: 64px; padding-top: 30px;
+      text-align: left; border-top: 1px solid rgba(255,255,255,0.07);
     }
-    .shots::-webkit-scrollbar { display: none; }
-    .shots img { flex: 0 0 62%; width: 62%; min-width: 0; scroll-snap-align: center; }
-    .points { grid-template-columns: 1fr; gap: 12px; margin-top: 36px; }
+    .points p { margin: 0; max-width: none; }
+  }
+  @media (min-width: 900px) {
+    main { padding: 64px 40px 32px; }
+    .top { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 48px; }
+    .hero { text-align: left; margin: 0; max-width: 440px; justify-self: center; }
+    h1 { font-size: 50px; }
+    .intro { font-size: 17px; }
+    .cta { justify-content: flex-start; }
+    .err { margin-left: 0; }
+    /* The phone fits the window's height, and its column's width with room for the arrows. */
+    .shots { --sw: clamp(220px, min((100vh - 230px) * 0.46, 50vw - 210px), 280px); }
+    /* On a phone the row ends at the screen's edges; here it ends inside the page, so the phones fade out there. */
+    .track {
+      margin: 0;
+      -webkit-mask-image: linear-gradient(90deg, transparent, #000 72px, #000 calc(100% - 72px), transparent);
+      mask-image: linear-gradient(90deg, transparent, #000 72px, #000 calc(100% - 72px), transparent);
+    }
+    /* The arrows stand beside the phone, level with its middle; the dots stay below. */
+    .shots .arrow { position: absolute; z-index: 1; top: calc(6px + var(--bz) + var(--sw) * 1.0864 - 22px); }
+    .prev { left: max(0px, calc(50% - var(--sw) / 2 - 112px)); }
+    .next { right: max(0px, calc(50% - var(--sw) / 2 - 112px)); }
+  }
+  @supports (height: 100svh) {
+    @media (min-width: 900px) { .shots { --sw: clamp(220px, min((100svh - 230px) * 0.46, 50vw - 210px), 280px); } }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .button, .arrow, .dots button::before { transition: none; }
   }
 </style>
 </head>
 <body>
+  <div class="grid" aria-hidden="true"><canvas></canvas></div>
   <main>
-    <header class="hero">
-      <img class="mark" src="${MARK}" alt="" />
-      <h1>Aresium</h1>
-      <p class="lead">Personal finance, understood.</p>
-      <p class="intro">Import the files your bank already gives you and see where the money goes, month by month.
-        Your payments never leave your iPhone.</p>
-      ${errHtml(error)}
-      <div class="cta">${getApp}</div>
-      <p class="alt"><a href="/demo">Try it in the browser</a> with made-up data</p>
-    </header>
-    <section class="shots" aria-label="Screenshots">
-      ${shots}
-    </section>
+    <div class="top">
+      <header class="hero">
+        <h1>Aresium</h1>
+        <p class="intro">Import the files your bank already gives you and see where the money goes, month by month.
+          Your payments never leave your iPhone.</p>
+        ${errHtml(error)}
+        <div class="cta">${getApp}</div>
+        <p class="alt"><a href="/demo">Try it in the browser</a> with made-up data</p>
+      </header>
+      <section class="shots" aria-roledescription="carousel" aria-label="Screenshots">
+        <div class="stage">
+          <div class="track" tabindex="0" role="group" aria-label="Screenshots, one at a time">
+        ${slides}
+          </div>
+        </div>
+        <div class="controls">
+          <button class="arrow prev" type="button" aria-label="Previous screenshot" aria-disabled="true">${CHEVRON("M15 5l-7 7 7 7")}</button>
+          <div class="dots">${dots}</div>
+          <button class="arrow next" type="button" aria-label="Next screenshot" aria-disabled="false">${CHEVRON("M9 5l7 7-7 7")}</button>
+        </div>
+        <p class="sr" aria-live="polite"></p>
+      </section>
+    </div>
     <section class="points">
       <div>
         <h2>Reads your bank's files</h2>
-        <p>Exports from PayPal and 17 banks, among them Sparkasse, the Volksbanks, ING, DKB and N26, and CAMT and
-          MT940 files from any bank. No bank login.</p>
+        <p>PayPal and 17 banks, among them Sparkasse, ING, DKB and N26, and CAMT or MT940 files from any bank. No bank
+          login.</p>
       </div>
       <div>
         <h2>Sorts by itself</h2>
-        <p>Every payment gets a category, and Aresium learns from each correction. Fixed costs such as rent and
-          subscriptions are found on their own.</p>
+        <p>Every payment gets a category, and each correction teaches it. Rent and subscriptions are found on their
+          own.</p>
       </div>
       <div>
         <h2>Stays on your iPhone</h2>
-        <p>No account, no server for your data and no tracking. An optional Face ID lock, and everything exported as
-          one file whenever you want.</p>
+        <p>No account, no tracking and no server for your data. An optional Face ID lock, and everything exported as
+          one file.</p>
       </div>
     </section>
     <footer>
@@ -210,6 +354,161 @@ ${error ? `<meta name="robots" content="noindex, follow" />\n` : ""}<style>
       <a href="/contact">Contact</a> · <a href="https://github.com/Ares-Empire/empire-ios">Source code</a>
     </footer>
   </main>
+<script>
+(function () {
+  "use strict";
+  var still = matchMedia("(prefers-reduced-motion: reduce)");
+
+  // The screenshots: arrows, dots and arrow keys scroll the row; a swipe or a trackpad scrolls it natively.
+  var shots = document.querySelector(".shots");
+  var track = shots.querySelector(".track");
+  var slides = track.querySelectorAll(".slide");
+  var dots = shots.querySelectorAll(".dots button");
+  var prev = shots.querySelector(".prev");
+  var next = shots.querySelector(".next");
+  var said = shots.querySelector(".sr");
+  var last = slides.length - 1;
+  var index = 0;
+  var aiming = false; // a scroll started by go() is still on its way: the dots already show where it goes
+  var aimTimer = 0;
+  var mark = function (i) {
+    index = i;
+    for (var k = 0; k <= last; k++) {
+      dots[k].setAttribute("aria-current", String(k === i));
+      dots[k].tabIndex = k === i ? 0 : -1;
+    }
+    prev.setAttribute("aria-disabled", String(i === 0));
+    next.setAttribute("aria-disabled", String(i === last));
+  };
+  var say = function (i) {
+    said.textContent = "Screenshot " + (i + 1) + " of " + (last + 1) + ": " + slides[i].querySelector("figcaption").textContent;
+  };
+  // A swipe, a trackpad or an interrupted go() ends here: the dots and the announcement follow where the row stopped.
+  var settle = function () {
+    aiming = false;
+    var i = Math.max(0, Math.min(last, Math.round(track.scrollLeft / Math.max(1, track.clientWidth))));
+    if (i !== index) { mark(i); say(i); }
+  };
+  var go = function (i, focusDot) {
+    i = Math.max(0, Math.min(last, i));
+    if (i !== index) { mark(i); say(i); }
+    if (focusDot) dots[i].focus();
+    aiming = true;
+    clearTimeout(aimTimer);
+    aimTimer = setTimeout(settle, 900);
+    track.scrollTo({ left: slides[i].offsetLeft, behavior: still.matches ? "auto" : "smooth" });
+  };
+  var scrolling = false;
+  track.addEventListener("scroll", function () {
+    if (scrolling) return;
+    scrolling = true;
+    requestAnimationFrame(function () {
+      scrolling = false;
+      if (aiming) {
+        if (Math.abs(track.scrollLeft - slides[index].offsetLeft) < 2) aiming = false;
+        return;
+      }
+      settle();
+    });
+  }, { passive: true });
+  track.addEventListener("scrollend", settle);
+  prev.addEventListener("click", function () { go(index - 1); });
+  next.addEventListener("click", function () { go(index + 1); });
+  for (var d = 0; d <= last; d++) {
+    dots[d].addEventListener("click", go.bind(null, d, false));
+  }
+  var keys = function (e) {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    var to = e.key === "ArrowRight" ? index + 1 : e.key === "ArrowLeft" ? index - 1
+      : e.key === "Home" ? 0 : e.key === "End" ? last : -1;
+    if (to < 0 || (e.currentTarget === document && /^(Home|End)$/.test(e.key))) return;
+    e.preventDefault();
+    go(to, e.target.parentNode === dots[0].parentNode);
+  };
+  shots.addEventListener("keydown", keys);
+  // With nothing focused, the arrow keys move the screenshots too.
+  document.addEventListener("keydown", function (e) { if (e.target === document.body) keys(e); });
+  shots.classList.add("ready");
+
+  // The background: squares of the grid light up softly around a mouse pointer and fade after it. One canvas, drawn
+  // only while something changes; nothing on touch screens or with reduced motion.
+  var canvas = document.querySelector(".grid canvas");
+  var fine = matchMedia("(hover: hover) and (pointer: fine)");
+  var ctx = canvas.getContext && canvas.getContext("2d");
+  if (!ctx) return;
+  var S = ${GRID}, REACH = S * 2.4, RISE = 90, FALL = 650, FAINT = 0.004;
+  var GLOW = getComputedStyle(document.documentElement).getPropertyValue("--glow").trim() || "196, 36, 58";
+  var lit = new Map(); // square (row * cols + column) -> light from 0 to 1
+  var cols = 0, W = 0, H = 0, sized = false, x = -1e4, y = -1e4, frame = 0, then = 0;
+  var size = function () {
+    var ratio = Math.min(2, window.devicePixelRatio || 1);
+    // The fixed canvas stops at a classic scrollbar, which innerWidth would include; the root's client size doesn't.
+    W = document.documentElement.clientWidth;
+    H = document.documentElement.clientHeight;
+    canvas.width = Math.round(W * ratio);
+    canvas.height = Math.round(H * ratio);
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    cols = Math.ceil(W / S) + 1;
+    lit.clear();
+    sized = true;
+  };
+  var draw = function (now) {
+    frame = 0;
+    var dt = then ? Math.min(64, now - then) : 16;
+    then = now;
+    var near = new Map();
+    if (x > -1e3) {
+      var c0 = Math.floor((x - REACH) / S), c1 = Math.floor((x + REACH) / S);
+      var r0 = Math.floor((y - REACH) / S), r1 = Math.floor((y + REACH) / S);
+      for (var r = Math.max(0, r0); r <= r1; r++) {
+        for (var c = Math.max(0, c0); c <= Math.min(cols - 1, c1); c++) {
+          var dist = Math.hypot((c + 0.5) * S - x, (r + 0.5) * S - y);
+          var aim = Math.pow(1 - dist / REACH, 1.3);
+          if (dist < REACH && aim > FAINT) near.set(r * cols + c, aim);
+        }
+      }
+    }
+    near.forEach(function (v, k) { if (!lit.has(k)) lit.set(k, 0); });
+    ctx.clearRect(0, 0, W, H);
+    var busy = false;
+    lit.forEach(function (v, k) {
+      var aim = near.get(k) || 0;
+      var light = aim > v ? v + (aim - v) * Math.min(1, dt / RISE) : Math.max(aim, v - dt / FALL);
+      if (Math.abs(light - aim) > FAINT) busy = true; else light = aim;
+      // Dropped only once dark with nothing to aim for: a faint square still rising stays, or it would restart forever.
+      if (light <= FAINT && !aim) { lit.delete(k); return; }
+      lit.set(k, light);
+      var left = (k % cols) * S, top = Math.floor(k / cols) * S;
+      ctx.globalAlpha = light;
+      ctx.fillStyle = "rgba(" + GLOW + ", 0.1)";
+      ctx.fillRect(left + 1, top + 1, S - 1, S - 1);
+      ctx.fillStyle = "rgba(" + GLOW + ", 0.6)";
+      ctx.fillRect(left, top, S + 1, 1);
+      ctx.fillRect(left, top + S, S + 1, 1);
+      ctx.fillRect(left, top + 1, 1, S - 1);
+      ctx.fillRect(left + S, top + 1, 1, S - 1);
+    });
+    ctx.globalAlpha = 1;
+    if (busy) frame = requestAnimationFrame(draw); else then = 0;
+  };
+  var wake = function () { if (!frame) frame = requestAnimationFrame(draw); };
+  var off = function () {
+    x = y = -1e4;
+    if (sized) wake();
+  };
+  addEventListener("pointermove", function (e) {
+    if (e.pointerType !== "mouse" || !fine.matches || still.matches) return;
+    if (!sized) size();
+    x = e.clientX;
+    y = e.clientY;
+    wake();
+  }, { passive: true });
+  // The pointer left the window.
+  document.addEventListener("pointerout", function (e) { if (!e.relatedTarget) off(); });
+  addEventListener("resize", function () { if (sized) { size(); off(); } });
+  still.addEventListener && still.addEventListener("change", off);
+})();
+</script>
 </body>
 </html>`;
 }

@@ -78,9 +78,7 @@ auth.ares-empire.de; see ares-empire `docs/ACCOUNTS.md`).
 - `src/web/contact-page.ts` — `/contact` (English) and `/kontakt` (German), open to everyone: Aresium's contact form,
   also where visitors ask for the iPhone app until the App Store release (`?topic=access`, reached through `/app`,
   `GET_APP` in `src/web/links.ts`, which the front page, the demo, the README, the owner's portfolio and the hub link to).
-- `/login` without a session is the app's page (`welcomePage`): the badge or request button, the demo, four store
-  screenshots with made-up data from `web/public/site/`, three points. Search engines may show it, unless it carries a
-  refusal. Its look mirrors the iPhone app's Contact & support. It is dark until the website is switched
+  Its look mirrors the iPhone app's Contact & support. It is dark until the website is switched
   to light (`web/public/app/appearance.js` remembers the choice), and its words address no one (no you/du).
   The browser posts straight to the account server's `contact` collection (ares-empire `docs/ACCOUNTS.md` → Website
   contact form); `web/public/forms/contact-form.js` sends it and knows no app or language (data attributes on the
@@ -94,6 +92,17 @@ auth.ares-empire.de; see ares-empire `docs/ACCOUNTS.md`).
   on every request, never cached; an unreadable owner file makes these four pages a 500. Every footer links them
   through `LEGAL` in `src/web/links.ts` (the demo's `LegalLinks` in `web/public/app/panels.jsx` by path). A change to
   what Aresium does with data changes these texts in both languages.
+- `/login` without a session is the app's page (`welcomePage`): the badge or request button, the demo, the four store
+  screenshots with made-up data from `web/public/site/`, three short points. The screenshots stand one at a time in a
+  phone frame, in a row that scrolls sideways and snaps (swipe on touch); a small inline script adds the arrows, dots
+  and arrow keys. Behind it a still grid whose squares light up around a mouse pointer (one canvas, drawn only while
+  the light changes; never on touch screens or with reduced motion). Search engines may show it, unless it carries a
+  refusal.
+  Type and colour (owner, 2026-12-09): no bust; the name "Aresium" in Roman capitals (Marcellus), all other text in
+  the Empire's Space Grotesk, both from `/fonts/` (same host, preloaded, OFL texts there). One calm red: `--red`
+  #b3263b for the flat button and fills, `--red-ink` #e8707f for links, focus rings and the active dot, `--glow`
+  (196, 36, 58) for the soft light behind the page, the phone and the grid; no glossy gradient or coloured glow on
+  the button (the bright pink-red looked cheap). The grid script reads `--glow`, so the colour lives in one place.
 - Contact, legal and login pages use `noindex, follow`. The public demo is available to search engines.
 - `src/web/server.ts` — `POST /login`, `/logout`, `POST /sso` (the hub hands over the token,
   so coming from the hub needs no second login), and the gate: pages need the cookie, except the login pages, the

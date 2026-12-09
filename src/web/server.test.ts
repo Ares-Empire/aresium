@@ -762,6 +762,34 @@ test("aresium.de/app is the one address for the app: the request form until APP_
   assert.match(demo.body, /const GET_APP = "\/app";/);
 });
 
+test("the front page shows one screenshot at a time, each in a phone frame with its caption, and loads nothing from elsewhere", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => authResponse(401));
+  const { body } = await request("/login", { cookie: "aresium_session=test-front-shots" });
+  const shots = ["01-numbers", "02-overview", "03-import", "04-payment"];
+  for (const [i, shot] of shots.entries()) {
+    assert.match(body, new RegExp(`<figure class="slide" role="group" aria-roledescription="slide" aria-label="${i + 1} of 4">\\s*`
+      + `<div class="phone"><img src="/site/${shot}.jpg" alt="[^"]{20,}"[^>]*></div>\\s*<figcaption>[^<]{10,}</figcaption>`));
+  }
+  assert.equal(body.match(/<figure class="slide"/g)?.length, shots.length);
+  assert.equal(body.match(/<button type="button" aria-label="Screenshot \d of 4: [^"]+" aria-current="(true|false)"/g)?.length, shots.length);
+  assert.match(body, /<button class="arrow prev" type="button" aria-label="Previous screenshot"/);
+  assert.match(body, /<button class="arrow next" type="button" aria-label="Next screenshot"/);
+  assert.match(body, /prefers-reduced-motion/, "motion follows the visitor's setting");
+  assert.doesNotMatch(body, /Personal finance, understood/, "the owner took the tagline out (2026-12-09)");
+  assert.doesNotMatch(body, /class="mark"|data:image\/png/, "the owner took the bust out (2026-12-09)");
+  // Self-contained: the inline style and script, the files in /site/ and the two fonts in /fonts/, nothing from other hosts.
+  assert.doesNotMatch(body, /<script[^>]*\bsrc=|@import/);
+  for (const [, src] of body.matchAll(/\bsrc="([^"]*)"/g)) assert.match(src, /^\/site\//, src);
+  const fonts = ["/fonts/Marcellus-Regular.ttf", "/fonts/SpaceGrotesk-Variable.ttf"];
+  const links = [...body.matchAll(/<link\b[^>]*>/g)].map(([tag]) => tag);
+  assert.deepEqual(links, fonts.map((font) => `<link rel="preload" href="${font}" as="font" type="font/ttf" crossorigin />`));
+  assert.deepEqual([...body.matchAll(/url\(([^)]*)\)/g)].map(([, url]) => url), fonts.map((font) => `"${font}"`));
+  for (const font of fonts) assert.equal((await request(font)).status, 200, font);
+  // The owner's choice (2026-12-09): the name in Roman capitals, the text in Space Grotesk.
+  assert.match(body, /h1 \{[^}]*font-family: "Marcellus"/);
+  assert.match(body, /body \{[^}]*font-family: "Space Grotesk"/);
+});
+
 test("the contact form answers only GET and HEAD; anything else stays behind the login", async (t) => {
   t.mock.method(globalThis, "fetch", async () => authResponse(401));
   const posted = await request("/contact", { cookie: "aresium_session=test-contact-post" }, [Buffer.from("message=x")]);
