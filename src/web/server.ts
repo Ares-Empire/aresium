@@ -55,7 +55,9 @@ const MIME: Record<string, string> = {
 // The front page's screenshots and Apple's badge (/site/) are made-up data and public files too, as is the legal pages'
 // stylesheet (/site/legal.css).
 const PUBLIC_DIRS = ["/app/", "/vendor/", "/fonts/", "/brand/", "/forms/", "/site/"];
-export const isPublicFile = (path: string) => PUBLIC_DIRS.some((dir) => path.startsWith(dir)) || path === "/favicon.svg";
+// robots.txt and sitemap.xml tell search engines what to read (web/public).
+const PUBLIC_FILES = ["/favicon.svg", "/robots.txt", "/sitemap.xml"];
+export const isPublicFile = (path: string) => PUBLIC_DIRS.some((dir) => path.startsWith(dir)) || PUBLIC_FILES.includes(path);
 
 export async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
   res.setHeader("Content-Language", "en"); // Website pages stay English.
@@ -171,6 +173,14 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
         res.end(page);
         return;
       }
+      // The root without a session is the app's page, as at /login, so search engines and visitors get it at
+      // aresium.de/ itself (its canonical address). With a session cookie the gate below decides: the dashboard, or
+      // /login when the session has ended.
+      if (url.pathname === "/" && !sessionToken(req.headers.cookie))
+        return html(200, welcomePage());
+      // Browsers and some tools ask for /favicon.ico without reading the page: the app's icon.
+      if (url.pathname === "/favicon.ico")
+        return serveFile(res, "/brand/hermes.png");
       // aresium.de/app: the App Store once 1.0 is out, the TestFlight request form before (links.ts, GET_APP).
       if (url.pathname === GET_APP || url.pathname === `${GET_APP}/`)
         return redirect(APP_STORE ?? REQUEST_APP[language]);

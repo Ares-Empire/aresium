@@ -688,7 +688,7 @@ test("the front page offers the app and the demo, not a login; the login form st
   t.mock.method(globalThis, "fetch", async () => authResponse(401));
   const front = await request("/login", { cookie: "aresium_session=test-front" });
   assert.equal(front.status, 200);
-  assert.match(front.body, /Get the iPhone app/);
+  assert.match(front.body, /alt="Download on the App Store"/);
   assert.match(front.body, /href="\/demo"/);
   assert.doesNotMatch(front.body, /href="\/login\/email"|Sign up/);
   const form = await request("/login/email", { cookie: "aresium_session=test-front" });
@@ -735,19 +735,20 @@ test("?topic=access opens the contact form on Get the app", async () => {
   assert.doesNotMatch(other.body, /%3Cscript|<script>/i);
 });
 
-test("aresium.de/app is the one address for the app: the request form until APP_STORE is set", async (t) => {
-  assert.equal(APP_STORE, null, "set APP_STORE only on release day; then update this test to the store's address");
+test("aresium.de/app is the one address for the app: the App Store since the release on 2026-12-09", async (t) => {
+  assert.equal(APP_STORE, "https://apps.apple.com/app/id6828556288");
   const fetch = t.mock.method(globalThis, "fetch", async () => authResponse(401));
   for (const path of ["/app", "/app/"]) {
     const sent = await request(path);
     assert.equal(sent.status, 303);
-    assert.equal(sent.headers.location, "/contact?topic=access");
+    assert.equal(sent.headers.location, APP_STORE);
   }
   const german = await request("/app", { "accept-language": "de-DE,de;q=0.9,en;q=0.5" });
-  assert.equal(german.headers.location, "/kontakt?topic=access");
+  assert.equal(german.headers.location, APP_STORE);
   assert.equal(fetch.mock.callCount(), 0, "the address needs no login");
   const front = await request("/login", { cookie: "aresium_session=test-get-app" });
-  assert.match(front.body, /<a class="button" href="\/app">Get the iPhone app<\/a>/);
+  assert.match(front.body, /<a class="badge" href="https:\/\/apps\.apple\.com\/app\/id6828556288"><img src="\/site\/app-store-badge\.svg" alt="Download on the App Store"/);
+  assert.doesNotMatch(front.body, /class="button"/, "the badge replaces the request button");
   assert.match(front.body, /<a href="\/demo">Try it in the browser<\/a>/);
   assert.doesNotMatch(front.body, /noindex/, "the app's page may be found");
   for (const shot of ["01-numbers", "02-overview", "03-import", "04-payment"]) {
@@ -782,7 +783,13 @@ test("the front page shows one screenshot at a time, each in a phone frame with 
   for (const [, src] of body.matchAll(/\bsrc="([^"]*)"/g)) assert.match(src, /^\/site\//, src);
   const fonts = ["/fonts/Marcellus-Regular.ttf", "/fonts/SpaceGrotesk-Variable.ttf"];
   const links = [...body.matchAll(/<link\b[^>]*>/g)].map(([tag]) => tag);
-  assert.deepEqual(links, fonts.map((font) => `<link rel="preload" href="${font}" as="font" type="font/ttf" crossorigin />`));
+  assert.deepEqual(links, [
+    '<link rel="canonical" href="https://aresium.de/" />',
+    '<link rel="icon" type="image/png" href="/brand/hermes.png" />',
+    '<link rel="apple-touch-icon" href="/brand/hermes.png" />',
+    ...fonts.map((font) => `<link rel="preload" href="${font}" as="font" type="font/ttf" crossorigin />`),
+  ]);
+  assert.equal((await request("/brand/hermes.png")).status, 200);
   assert.deepEqual([...body.matchAll(/url\(([^)]*)\)/g)].map(([, url]) => url), fonts.map((font) => `"${font}"`));
   for (const font of fonts) assert.equal((await request(font)).status, 200, font);
   // The owner's choice (2026-12-09): the name in Roman capitals, the text in Space Grotesk.
@@ -1949,4 +1956,43 @@ test("only the four exact paths are legal pages; near misses stay behind the log
     assert.ok([303, 403, 404].includes(result.status), `${path} answered ${result.status}`);
     assert.doesNotMatch(result.body, /OWNER_|Information pursuant/);
   }
+});
+
+test("search engines and visitors get the app's page at aresium.de/ itself, with robots.txt, a sitemap and an icon", async (t) => {
+  const fetch = t.mock.method(globalThis, "fetch", async () => authResponse(401));
+  const root = await request("/");
+  assert.equal(root.status, 200);
+  assert.match(String(root.headers["content-type"]), /text\/html/);
+  assert.match(root.body, /<h1>Aresium<\/h1>/);
+  assert.doesNotMatch(root.body, /noindex/);
+  assert.equal(fetch.mock.callCount(), 0, "no session cookie: no login check");
+  // With a session cookie the gate decides; an ended session goes to /login as before.
+  const ended = await request("/", { cookie: "aresium_session=test-root-ended" });
+  assert.equal(ended.status, 303);
+  assert.equal(ended.headers.location, "/login");
+  const robots = await request("/robots.txt");
+  assert.equal(robots.status, 200);
+  assert.match(String(robots.headers["content-type"]), /text\/plain/);
+  assert.match(robots.body, /^Disallow: \/api\/$/m);
+  assert.match(robots.body, /^Sitemap: https:\/\/aresium\.de\/sitemap\.xml$/m);
+  const sitemap = await request("/sitemap.xml");
+  assert.equal(sitemap.status, 200);
+  assert.deepEqual([...sitemap.body.matchAll(/<loc>([^<]+)<\/loc>/g)].map(([, loc]) => loc),
+    ["https://aresium.de/", "https://aresium.de/demo"]);
+  const icon = await request("/favicon.ico");
+  assert.equal(icon.status, 200);
+  assert.equal(icon.headers["content-type"], "image/png");
+});
+
+test("the front page tells search engines what the app is, and says on its own line that payments stay on the iPhone", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => authResponse(401));
+  const { body } = await request("/");
+  const data = JSON.parse(body.match(/<script type="application\/ld\+json">([^<]*)<\/script>/)?.[1] ?? "null");
+  assert.equal(data["@type"], "MobileApplication");
+  assert.equal(data.name, "Aresium");
+  assert.equal(data.applicationCategory, "FinanceApplication");
+  assert.equal(data.operatingSystem, "iOS");
+  assert.equal(data.downloadUrl, APP_STORE);
+  assert.equal(data.screenshot.length, 4);
+  assert.match(body, /<p class="local"><svg[^>]*aria-hidden="true"[\s\S]*?<strong>Your payments never leave your iPhone\.<\/strong> No bank login, no account,\s+no server that sees them\.<\/span><\/p>/);
 });

@@ -14,10 +14,10 @@ export const LEGAL: Record<PageLanguage, { privacy: string; imprint: string }> =
 // Aresium's own contact form, one page per language (contact-page.ts).
 export const CONTACT_PATHS: Record<PageLanguage, string> = { en: "/contact", de: "/kontakt" };
 
-// The iPhone app's page in the App Store. null until Apple's review is passed and the owner releases 1.0; on that day
-// set it to "https://apps.apple.com/app/id6828556288" (the app's id in App Store Connect), and the front page shows
-// Apple's badge instead of the request button while /app sends visitors to the store.
-export const APP_STORE: string | null = null;
+// The iPhone app's page in the App Store (the app's id in App Store Connect), live since the owner released 1.0 on
+// 2026-12-09. The front page shows Apple's badge instead of the request button, and /app sends visitors to the store.
+// null would bring back the TestFlight request form.
+export const APP_STORE: string | null = "https://apps.apple.com/app/id6828556288";
 
 // Until then visitors ask for a TestFlight invite: the contact form with "Get the app" chosen, in the browser's
 // language (owner, 2026-10-30: each app gets its own form instead of the hub's).

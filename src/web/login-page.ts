@@ -16,6 +16,8 @@ function page(content: string): string {
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>Aresium — Log in</title>
 <meta name="robots" content="noindex, follow" />
+<link rel="icon" type="image/png" href="/brand/hermes.png" />
+<link rel="apple-touch-icon" href="/brand/hermes.png" />
 <style>
   :root { color-scheme: dark; }
   * { box-sizing: border-box; }
@@ -115,8 +117,25 @@ const SHOTS = [
 ];
 const DESCRIPTION = "Aresium reads your bank's own exports, sorts every payment and shows where the money goes. "
   + "Everything stays on your iPhone: no account, no bank login, no tracking.";
+const SITE = "https://aresium.de";
+// What search engines read about the app (schema.org MobileApplication). "<" is escaped so the JSON can't end the
+// script element.
+const APP_DATA = JSON.stringify({
+  "@context": "https://schema.org",
+  "@type": "MobileApplication",
+  name: "Aresium",
+  operatingSystem: "iOS",
+  applicationCategory: "FinanceApplication",
+  description: DESCRIPTION,
+  url: `${SITE}/`,
+  ...(APP_STORE ? { downloadUrl: APP_STORE } : {}),
+  screenshot: SHOTS.map((shot) => `${SITE}/site/${shot.file}.jpg`),
+  offers: { "@type": "Offer", price: "0", priceCurrency: "EUR" },
+  author: { "@type": "Organization", name: "Ares Empire", url: "https://www.ares-empire.de" },
+}).replace(/</g, "\\u003c");
 // The background grid's square in CSS pixels; the CSS lines and the script's lit squares both use it.
 const GRID = 48;
+const LOCK = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><rect x="5" y="10.5" width="14" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8" /><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>`;
 const CHEVRON = (path: string) =>
   `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="${path}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>`;
 
@@ -137,11 +156,15 @@ export function welcomePage(error = ""): string {
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<title>Aresium: personal finance on your iPhone</title>
+<title>Aresium: see where your money goes, on your iPhone</title>
 <meta name="description" content="${esc(DESCRIPTION)}" />
 <meta property="og:title" content="Aresium" />
 <meta property="og:description" content="${esc(DESCRIPTION)}" />
-${error ? `<meta name="robots" content="noindex, follow" />\n` : ""}<link rel="preload" href="/fonts/Marcellus-Regular.ttf" as="font" type="font/ttf" crossorigin />
+${error ? `<meta name="robots" content="noindex, follow" />\n` : ""}<link rel="canonical" href="${SITE}/" />
+<link rel="icon" type="image/png" href="/brand/hermes.png" />
+<link rel="apple-touch-icon" href="/brand/hermes.png" />
+<script type="application/ld+json">${APP_DATA}</script>
+<link rel="preload" href="/fonts/Marcellus-Regular.ttf" as="font" type="font/ttf" crossorigin />
 <link rel="preload" href="/fonts/SpaceGrotesk-Variable.ttf" as="font" type="font/ttf" crossorigin />
 <style>
   /* The name in Roman capitals (Marcellus), everything else in the Empire's Space Grotesk; both served from /fonts/
@@ -188,7 +211,14 @@ ${error ? `<meta name="robots" content="noindex, follow" />\n` : ""}<link rel="p
     margin: 0 0 14px; font-family: "Marcellus", "Times New Roman", serif; font-size: 38px; line-height: 1.1;
     font-weight: 400; letter-spacing: 0.12em; text-transform: uppercase;
   }
-  .intro { margin: 0 0 26px; font-size: 16px; color: var(--soft); }
+  .intro { margin: 0 0 14px; font-size: 16px; color: var(--soft); }
+  /* The local promise: its own line, a lock in the lighter red, the claim in full white. */
+  .local {
+    display: flex; gap: 10px; align-items: flex-start; justify-content: center; text-align: left;
+    margin: 0 auto 26px; max-width: 420px; font-size: 14.5px; line-height: 1.45; color: var(--mute);
+  }
+  .local svg { flex: none; margin-top: 1px; color: var(--red-ink); }
+  .local strong { color: var(--text); font-weight: 600; }
   .cta { display: flex; justify-content: center; }
   .button {
     display: inline-flex; align-items: center; justify-content: center; text-decoration: none;
@@ -284,6 +314,7 @@ ${error ? `<meta name="robots" content="noindex, follow" />\n` : ""}<link rel="p
     h1 { font-size: 50px; }
     .intro { font-size: 17px; }
     .cta { justify-content: flex-start; }
+    .local { justify-content: flex-start; margin-left: 0; }
     .err { margin-left: 0; }
     /* The phone fits the window's height, and its column's width with room for the arrows. */
     .shots { --sw: clamp(220px, min((100vh - 230px) * 0.46, 50vw - 210px), 280px); }
@@ -312,8 +343,9 @@ ${error ? `<meta name="robots" content="noindex, follow" />\n` : ""}<link rel="p
     <div class="top">
       <header class="hero">
         <h1>Aresium</h1>
-        <p class="intro">Import the files your bank already gives you and see where the money goes, month by month.
-          Your payments never leave your iPhone.</p>
+        <p class="intro">See where your money goes, month by month, from the files your bank already gives you.</p>
+        <p class="local">${LOCK}<span><strong>Your payments never leave your iPhone.</strong> No bank login, no account,
+          no server that sees them.</span></p>
         ${errHtml(error)}
         <div class="cta">${getApp}</div>
         <p class="alt"><a href="/demo">Try it in the browser</a> with made-up data</p>
