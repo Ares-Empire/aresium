@@ -136,17 +136,21 @@ button { font-family: inherit; cursor: pointer; border: none; background: none; 
 .import-toast.ok  { box-shadow: 0 12px 40px rgba(0,0,0,0.35), inset 0 0 0 1px rgba(52,226,122,0.35); }
 .import-toast.err { box-shadow: 0 12px 40px rgba(0,0,0,0.35), inset 0 0 0 1px rgba(255,80,100,0.45); }
 @keyframes imp-toast { from { opacity: 0; transform: translate(-50%, 10px); } to { opacity: 1; transform: translate(-50%, 0); } }
-/* The demo (/demo, app/data.js): a band saying the numbers are made up, with Log in instead of Log out. */
+/* The demo (/demo, app/data.js): a band saying the numbers are made up, with Apple's App Store badge (to aresium.de/app),
+   and Log in instead of Log out. The badge stays as Apple made it (no filter, colour or crop, also on hover), 40 px
+   high (Apple's smallest size on screen) with 10 px clear space around it (a quarter of its height); the band's corners
+   follow the badge's. */
 .demo-band {
   position: fixed; left: 50%; top: 10px; transform: translateX(-50%); z-index: 80; display: flex; align-items: center; gap: 10px;
-  padding: 8px 8px 8px 14px; border-radius: 999px; font-size: 13px; color: var(--ink-2); white-space: nowrap;
+  padding: 10px 10px 10px 16px; border-radius: 17px; font-size: 13px; color: var(--ink-2); white-space: nowrap;
   background: var(--card-2); border: 1px solid var(--line-soft);
   -webkit-backdrop-filter: blur(16px) saturate(150%); backdrop-filter: blur(16px) saturate(150%);
   box-shadow: 0 12px 40px rgba(0,0,0,0.35);
 }
 .demo-band b { color: var(--ink); font-weight: 700; }
-.demo-band a { padding: 6px 13px; border-radius: 999px; font-weight: 700; color: #fff; background: var(--exp); text-decoration: none; }
-.demo-band a:hover { filter: brightness(1.1); }
+.demo-band a { margin-left: auto; border-radius: 7px; }   /* at the band's right end, its corners inside the band's */
+.demo-band a:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.demo-band a img { display: block; height: 40px; width: auto; }
 .demo-dot { width: 7px; height: 7px; border-radius: 50%; background: #FFB020; box-shadow: 0 0 0 3px rgba(255,176,32,0.18); flex: none; }
 html.demo .btn-logout, html.demo .mob-icon-btn[aria-label="Log out"] { display: none; }
 @media (max-width: 700px) {   /* the phone's header is full: at the bottom instead */
