@@ -3,10 +3,13 @@ export const EMPIRE = "https://www.ares-empire.de";
 
 export type PageLanguage = "en" | "de";
 
-// The privacy policy and imprint live on the hub, in both languages (ares-empire webauth/legal.py).
+// The privacy policy and imprint live on the hub, in both languages (ares-empire webauth/legal.py). ?app=aresium makes
+// their contact links lead to Aresium's own form (CONTACT_PATHS) instead of the hub's (owner, 2026-12-09); the hub keeps
+// it while the visitor moves between those pages. The demo's footer (web/public/app/panels.jsx, LegalLinks) passes it too.
+const FROM_ARESIUM = "?app=aresium";
 export const LEGAL: Record<PageLanguage, { privacy: string; imprint: string }> = {
-  en: { privacy: `${EMPIRE}/privacy`, imprint: `${EMPIRE}/imprint` },
-  de: { privacy: `${EMPIRE}/datenschutz`, imprint: `${EMPIRE}/impressum` },
+  en: { privacy: `${EMPIRE}/privacy${FROM_ARESIUM}`, imprint: `${EMPIRE}/imprint${FROM_ARESIUM}` },
+  de: { privacy: `${EMPIRE}/datenschutz${FROM_ARESIUM}`, imprint: `${EMPIRE}/impressum${FROM_ARESIUM}` },
 };
 
 // Aresium's own contact form, one page per language (contact-page.ts).

@@ -614,8 +614,8 @@ test("the login form asks search engines to skip it, the front page may be found
       assert.doesNotMatch(result.body, /noindex/, path);
     else
       assert.match(result.body, NOINDEX_IN_HEAD, path);
-    assert.ok(result.body.includes('<a href="https://www.ares-empire.de/privacy">Privacy</a>'), path);
-    assert.ok(result.body.includes('<a href="https://www.ares-empire.de/imprint">Imprint</a>'), path);
+    assert.ok(result.body.includes('<a href="https://www.ares-empire.de/privacy?app=aresium">Privacy</a>'), path);
+    assert.ok(result.body.includes('<a href="https://www.ares-empire.de/imprint?app=aresium">Imprint</a>'), path);
   }
 });
 
@@ -699,8 +699,8 @@ test("the front page offers the app and the demo, not a login; the login form st
 test("the contact form is open to everyone, in its language, with its own policy, and never asks the account server", async (t) => {
   const fetch = t.mock.method(globalThis, "fetch", async () => { throw new Error("the contact page must not ask the account server"); });
   for (const [path, language, title, imprintLink] of [
-    ["/contact", "en", "Contact", '<a href="https://www.ares-empire.de/imprint">imprint</a>'],
-    ["/kontakt", "de", "Kontakt", '<a href="https://www.ares-empire.de/impressum">Impressum</a>'],
+    ["/contact", "en", "Contact", '<a href="https://www.ares-empire.de/imprint?app=aresium">imprint</a>'],
+    ["/kontakt", "de", "Kontakt", '<a href="https://www.ares-empire.de/impressum?app=aresium">Impressum</a>'],
   ] as const) {
     for (const headers of [{}, { cookie: "aresium_session=test-contact" }, { "accept-language": language === "en" ? "de" : "en" }]) {
       const page = await request(path, headers);

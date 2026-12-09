@@ -130,13 +130,14 @@ test("the page loads nothing from other hosts and its policy allows only this se
 });
 
 test("the privacy policy, footer and both fallbacks link to the right language", () => {
-  assert.match(pages.en, /href="https:\/\/www\.ares-empire\.de\/privacy">Privacy policy</);
-  assert.match(pages.en, /href="https:\/\/www\.ares-empire\.de\/imprint">Imprint</);
-  assert.match(pages.de, /href="https:\/\/www\.ares-empire\.de\/datenschutz">Datenschutzerklärung</);
-  assert.match(pages.de, /href="https:\/\/www\.ares-empire\.de\/impressum">Impressum</);
+  // ?app=aresium: the hub's pages then link this form, not the hub's (ares-empire webauth/legal.py).
+  assert.match(pages.en, /href="https:\/\/www\.ares-empire\.de\/privacy\?app=aresium">Privacy policy</);
+  assert.match(pages.en, /href="https:\/\/www\.ares-empire\.de\/imprint\?app=aresium">Imprint</);
+  assert.match(pages.de, /href="https:\/\/www\.ares-empire\.de\/datenschutz\?app=aresium">Datenschutzerklärung</);
+  assert.match(pages.de, /href="https:\/\/www\.ares-empire\.de\/impressum\?app=aresium">Impressum</);
   for (const [html, imprintLink] of [
-    [pages.en, '<a href="https://www.ares-empire.de/imprint">imprint</a>'],
-    [pages.de, '<a href="https://www.ares-empire.de/impressum">Impressum</a>'],
+    [pages.en, '<a href="https://www.ares-empire.de/imprint?app=aresium">imprint</a>'],
+    [pages.de, '<a href="https://www.ares-empire.de/impressum?app=aresium">Impressum</a>'],
   ]) {
     const failed = html.match(/data-problem="failed" hidden>(.*?)<\/p>/);
     const noscript = html.match(/<noscript>(.*?)<\/noscript>/);

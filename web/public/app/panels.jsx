@@ -1105,14 +1105,15 @@ function RecategorizeModal({ data, pickList, isIncomeItem, onClose, onApplied })
 }
 // The privacy policy and imprint, on the hub (one controller runs every Empire site). English like the rest of the
 // website, same tab as on the hub's login page; used by the desktop (app.jsx) and the phone layout (mobile.jsx).
+// ?app=aresium: their contact links lead to Aresium's own form, not the hub's (src/web/links.ts, LEGAL).
 function LegalLinks({ className }) {
   return (
     <footer className={className}>
-      <a href="https://www.ares-empire.de/privacy">
+      <a href="https://www.ares-empire.de/privacy?app=aresium">
         {window.AresiumLanguage.t("Privacy")}
       </a>
       {" · "}
-      <a href="https://www.ares-empire.de/imprint">
+      <a href="https://www.ares-empire.de/imprint?app=aresium">
         {window.AresiumLanguage.t("Imprint")}
       </a>
     </footer>
