@@ -54,7 +54,7 @@
     "Log in": "Anmelden",
     "Sample data": "Beispieldaten",
     "a made-up account to look around": "ein erfundenes Konto zum Anschauen",
-    "Get the app": "App bekommen",
+    "Download on the App Store": "Laden im App Store",
     "Couldn’t save — please try again.": "Speichern fehlgeschlagen. Versuch es noch einmal.",
     "All with this name": "Alle mit diesem Namen",
     "Paid back to you": "Wurde zurückgezahlt",

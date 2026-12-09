@@ -9,8 +9,8 @@
   const DEMO = location.pathname === "/demo";
   const DEMO_REFUSAL = window.AresiumLanguage?.t("Log in to save changes. This demo uses sample data.")
     || "Log in to save changes. This demo uses sample data.";
-  // Where the band's "Get the app" goes: aresium.de/app, as GET_APP in src/web/links.ts; the server sends it on to the
-  // App Store once 1.0 is out, to the contact form with "Get the app" chosen before.
+  // Where the band's App Store badge goes: aresium.de/app, as GET_APP in src/web/links.ts, which the server sends on to
+  // the App Store (APP_STORE there; the TestFlight request form if that is ever unset again).
   const GET_APP = "/app";
 
   function adaptDashboard(data) {
@@ -210,9 +210,9 @@
       + '</span>'
       + '<a href="'
       + GET_APP
-      + '">'
-      + tr("Get the app")
-      + '</a>';
+      + '"><img src="/site/app-store-badge.svg" alt="'
+      + tr("Download on the App Store")
+      + '" width="120" height="40"></a>';
     document.body.appendChild(band);
 
     // Import: the file picker does not open in the demo (nothing would be sent anyway); a note says why instead.
