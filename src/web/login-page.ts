@@ -104,7 +104,7 @@ const SHOTS = [
   },
   {
     file: "03-import",
-    caption: "A bank's file imported, every payment sorted",
+    caption: "A bank's file imported: 42 new payments, 38 sorted on their own",
     alt: "The month's expenses by category, with the import's summary: 42 new payments, 38 of them sorted",
   },
   {
@@ -380,17 +380,18 @@ ${error ? `<meta name="robots" content="noindex, follow" />\n` : ""}<link rel="p
     prev.setAttribute("aria-disabled", String(i === 0));
     next.setAttribute("aria-disabled", String(i === last));
   };
+  var say = function (i) {
+    said.textContent = "Screenshot " + (i + 1) + " of " + (last + 1) + ": " + slides[i].querySelector("figcaption").textContent;
+  };
+  // A swipe, a trackpad or an interrupted go() ends here: the dots and the announcement follow where the row stopped.
   var settle = function () {
     aiming = false;
-    var i = Math.round(track.scrollLeft / Math.max(1, track.clientWidth));
-    if (i !== index) mark(Math.max(0, Math.min(last, i)));
+    var i = Math.max(0, Math.min(last, Math.round(track.scrollLeft / Math.max(1, track.clientWidth))));
+    if (i !== index) { mark(i); say(i); }
   };
   var go = function (i, focusDot) {
     i = Math.max(0, Math.min(last, i));
-    if (i !== index) {
-      mark(i);
-      said.textContent = "Screenshot " + (i + 1) + " of " + (last + 1) + ": " + slides[i].querySelector("figcaption").textContent;
-    }
+    if (i !== index) { mark(i); say(i); }
     if (focusDot) dots[i].focus();
     aiming = true;
     clearTimeout(aimTimer);
@@ -435,16 +436,19 @@ ${error ? `<meta name="robots" content="noindex, follow" />\n` : ""}<link rel="p
   var fine = matchMedia("(hover: hover) and (pointer: fine)");
   var ctx = canvas.getContext && canvas.getContext("2d");
   if (!ctx) return;
-  var S = ${GRID}, REACH = S * 2.4, RISE = 90, FALL = 650;
+  var S = ${GRID}, REACH = S * 2.4, RISE = 90, FALL = 650, FAINT = 0.004;
   var GLOW = getComputedStyle(document.documentElement).getPropertyValue("--glow").trim() || "196, 36, 58";
   var lit = new Map(); // square (row * cols + column) -> light from 0 to 1
-  var cols = 0, sized = false, x = -1e4, y = -1e4, frame = 0, then = 0;
+  var cols = 0, W = 0, H = 0, sized = false, x = -1e4, y = -1e4, frame = 0, then = 0;
   var size = function () {
     var ratio = Math.min(2, window.devicePixelRatio || 1);
-    canvas.width = Math.round(innerWidth * ratio);
-    canvas.height = Math.round(innerHeight * ratio);
+    // The fixed canvas stops at a classic scrollbar, which innerWidth would include; the root's client size doesn't.
+    W = document.documentElement.clientWidth;
+    H = document.documentElement.clientHeight;
+    canvas.width = Math.round(W * ratio);
+    canvas.height = Math.round(H * ratio);
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-    cols = Math.ceil(innerWidth / S) + 1;
+    cols = Math.ceil(W / S) + 1;
     lit.clear();
     sized = true;
   };
@@ -459,18 +463,20 @@ ${error ? `<meta name="robots" content="noindex, follow" />\n` : ""}<link rel="p
       for (var r = Math.max(0, r0); r <= r1; r++) {
         for (var c = Math.max(0, c0); c <= Math.min(cols - 1, c1); c++) {
           var dist = Math.hypot((c + 0.5) * S - x, (r + 0.5) * S - y);
-          if (dist < REACH) near.set(r * cols + c, Math.pow(1 - dist / REACH, 1.3));
+          var aim = Math.pow(1 - dist / REACH, 1.3);
+          if (dist < REACH && aim > FAINT) near.set(r * cols + c, aim);
         }
       }
     }
     near.forEach(function (v, k) { if (!lit.has(k)) lit.set(k, 0); });
-    ctx.clearRect(0, 0, innerWidth, innerHeight);
+    ctx.clearRect(0, 0, W, H);
     var busy = false;
     lit.forEach(function (v, k) {
       var aim = near.get(k) || 0;
       var light = aim > v ? v + (aim - v) * Math.min(1, dt / RISE) : Math.max(aim, v - dt / FALL);
-      if (Math.abs(light - aim) > 0.004) busy = true; else light = aim;
-      if (light <= 0.004) { lit.delete(k); return; }
+      if (Math.abs(light - aim) > FAINT) busy = true; else light = aim;
+      // Dropped only once dark with nothing to aim for: a faint square still rising stays, or it would restart forever.
+      if (light <= FAINT && !aim) { lit.delete(k); return; }
       lit.set(k, light);
       var left = (k % cols) * S, top = Math.floor(k / cols) * S;
       ctx.globalAlpha = light;
