@@ -1970,6 +1970,13 @@ test("search engines and visitors get the app's page at aresium.de/ itself, with
   const ended = await request("/", { cookie: "aresium_session=test-root-ended" });
   assert.equal(ended.status, 303);
   assert.equal(ended.headers.location, "/login");
+  // A live session still gets the owner's dashboard at /, not the app's page.
+  fetch.mock.mockImplementation(async () => authResponse(200));
+  const owner = await request("/", { cookie: "aresium_session=test-root-owner" });
+  assert.equal(owner.status, 200);
+  assert.match(owner.body, /^<!DOCTYPE html>[\s\S]*<title>Aresium<\/title>/);
+  assert.doesNotMatch(owner.body, /<h1>Aresium<\/h1>|application\/ld\+json/, "not the welcome page");
+  fetch.mock.mockImplementation(async () => authResponse(401));
   const robots = await request("/robots.txt");
   assert.equal(robots.status, 200);
   assert.match(String(robots.headers["content-type"]), /text\/plain/);
