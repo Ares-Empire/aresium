@@ -759,6 +759,13 @@ test("aresium.de/app is the one address for the app: the App Store since the rel
   }
   const badge = await request("/site/app-store-badge.svg");
   assert.equal(badge.status, 200);
+  assert.equal(badge.headers["content-type"], "image/svg+xml");
+  // Apple's German badge, unaltered, for the demo's band in German; the front page is English and keeps the English one.
+  assert.doesNotMatch(front.body, /app-store-badge-de\.svg/);
+  const germanBadge = await request("/site/app-store-badge-de.svg");
+  assert.equal(germanBadge.status, 200);
+  assert.equal(germanBadge.headers["content-type"], "image/svg+xml");
+  assert.match(germanBadge.body, /<title>Download_on_the_App_Store_Badge_DE_RGB_blk_092917<\/title>/);
   const demo = await request("/app/data.js");
   assert.match(demo.body, /const GET_APP = "\/app";/);
 });
