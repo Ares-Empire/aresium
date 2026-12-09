@@ -1977,8 +1977,12 @@ test("search engines and visitors get the app's page at aresium.de/ itself, with
   assert.match(robots.body, /^Sitemap: https:\/\/aresium\.de\/sitemap\.xml$/m);
   const sitemap = await request("/sitemap.xml");
   assert.equal(sitemap.status, 200);
+  assert.equal(sitemap.headers["content-type"], "application/xml; charset=utf-8");
   assert.deepEqual([...sitemap.body.matchAll(/<loc>([^<]+)<\/loc>/g)].map(([, loc]) => loc),
     ["https://aresium.de/", "https://aresium.de/demo"]);
+  const proof = await request("/google8ed226c085ccbdc9.html");
+  assert.equal(proof.status, 200);
+  assert.equal(proof.body, "google-site-verification: google8ed226c085ccbdc9.html");
   const icon = await request("/favicon.ico");
   assert.equal(icon.status, 200);
   assert.equal(icon.headers["content-type"], "image/png");
@@ -1994,5 +1998,30 @@ test("the front page tells search engines what the app is, and says on its own l
   assert.equal(data.operatingSystem, "iOS");
   assert.equal(data.downloadUrl, APP_STORE);
   assert.equal(data.screenshot.length, 4);
-  assert.match(body, /<p class="local"><svg[^>]*aria-hidden="true"[\s\S]*?<strong>Your payments never leave your iPhone\.<\/strong> No bank login, no account,\s+no server that sees them\.<\/span><\/p>/);
+  assert.match(body, /<p class="local"><svg[^>]*aria-hidden="true"[\s\S]*?<strong>Your payments never leave your iPhone\.<\/strong> No bank login, no account,\s+no Aresium server: we never see them\.<\/span><\/p>/);
+});
+
+test("a public address that names no file answers 404 and the server keeps running", async (t) => {
+  // Before: a missing file under a public folder rejected outside the handler's catch, which stopped Node
+  // (review 261209-2218 #1).
+  t.mock.method(globalThis, "fetch", async () => authResponse(401));
+  const failures: unknown[] = [];
+  const onRejection = (reason: unknown) => failures.push(reason);
+  process.on("unhandledRejection", onRejection);
+  try {
+    for (const path of ["/site/missing.jpg", "/fonts/missing.ttf", "/site/", "/app/%E0", "/forms/x%2Fy"]) {
+      const result = await request(path);
+      assert.equal(result.status, 404, path);
+    }
+    // An encoded slash can't move a step out of the public folder it was judged by: web/public/index.html is the
+    // dashboard's page and needs a login.
+    for (const path of ["/app/..%2Findex.html", "/site/..%2f..%2fpublic/index.html", "/brand/.%2F..%2Findex.html"]) {
+      const result = await request(path);
+      assert.equal(result.status, 404, path);
+    }
+    await new Promise((done) => setImmediate(done));
+    assert.deepEqual(failures, [], "no promise escaped the handler");
+  } finally {
+    process.off("unhandledRejection", onRejection);
+  }
 });

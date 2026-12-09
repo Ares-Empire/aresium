@@ -115,8 +115,8 @@ const SHOTS = [
     alt: "A €128 payment for a holiday flat, with €64 of it paid back by a friend",
   },
 ];
-const DESCRIPTION = "Aresium reads your bank's own exports, sorts every payment and shows where the money goes. "
-  + "Everything stays on your iPhone: no account, no bank login, no tracking.";
+const DESCRIPTION = "Aresium reads your bank's own exports, sorts your payments and shows where the money goes. "
+  + "Your payments stay on your iPhone: no account, no bank login, no tracking.";
 const SITE = "https://aresium.de";
 // What search engines read about the app (schema.org MobileApplication). "<" is escaped so the JSON can't end the
 // script element.
@@ -345,7 +345,7 @@ ${error ? `<meta name="robots" content="noindex, follow" />\n` : ""}<link rel="c
         <h1>Aresium</h1>
         <p class="intro">See where your money goes, month by month, from the files your bank already gives you.</p>
         <p class="local">${LOCK}<span><strong>Your payments never leave your iPhone.</strong> No bank login, no account,
-          no server that sees them.</span></p>
+          no Aresium server: we never see them.</span></p>
         ${errHtml(error)}
         <div class="cta">${getApp}</div>
         <p class="alt"><a href="/demo">Try it in the browser</a> with made-up data</p>

@@ -43,20 +43,22 @@ const MIME: Record<string, string> = {
   ".json": "application/json; charset=utf-8",
   ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml",
   ".woff2": "font/woff2", ".ttf": "font/ttf", ".txt": "text/plain; charset=utf-8", ".ico": "image/x-icon",
+  ".xml": "application/xml; charset=utf-8",
   ".webm": "video/webm", ".mp4": "video/mp4", ".mov": "video/quicktime",
 };
 
 // The demo, aresium.de/demo: the dashboard with the made-up sample data (app/dashboard.sample.json, made by
 // `npm run sample`) for anyone, without an account. data.js sees the path, loads the sample instead of /api/data and
 // answers the page's own requests in the browser, so nothing reaches the API and nothing is saved. The page's files
-// (scripts, styles, fonts, pictures) are public for it: they hold no data. "/" stays behind the login, so made-up
-// numbers never stand where your own would.
+// (scripts, styles, fonts, pictures) are public for it: they hold no data. "/" without a session is the app's page
+// (welcomePage) and with one the gate's dashboard, so made-up numbers never stand where your own would.
 // The contact form's script and styles (/forms/) are public for the same reason.
 // The front page's screenshots and Apple's badge (/site/) are made-up data and public files too, as is the legal pages'
 // stylesheet (/site/legal.css).
 const PUBLIC_DIRS = ["/app/", "/vendor/", "/fonts/", "/brand/", "/forms/", "/site/"];
-// robots.txt and sitemap.xml tell search engines what to read (web/public).
-const PUBLIC_FILES = ["/favicon.svg", "/robots.txt", "/sitemap.xml"];
+// robots.txt and sitemap.xml tell search engines what to read; the google….html file proves to Google Search Console
+// that the owner runs the site (keep it, or the proof lapses) (web/public).
+const PUBLIC_FILES = ["/favicon.svg", "/robots.txt", "/sitemap.xml", "/google8ed226c085ccbdc9.html"];
 export const isPublicFile = (path: string) => PUBLIC_DIRS.some((dir) => path.startsWith(dir)) || PUBLIC_FILES.includes(path);
 
 export async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -180,16 +182,16 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
         return html(200, welcomePage());
       // Browsers and some tools ask for /favicon.ico without reading the page: the app's icon.
       if (url.pathname === "/favicon.ico")
-        return serveFile(res, "/brand/hermes.png");
+        return await serveFile(res, "/brand/hermes.png");
       // aresium.de/app: the App Store once 1.0 is out, the TestFlight request form before (links.ts, GET_APP).
       if (url.pathname === GET_APP || url.pathname === `${GET_APP}/`)
         return redirect(APP_STORE ?? REQUEST_APP[language]);
       if (url.pathname === "/demo/")
         return redirect("/demo");      // the page's relative paths need no slash
       if (url.pathname === "/demo")
-        return serveFile(res, "/index.html");
+        return await serveFile(res, "/index.html");
       if (isPublicFile(url.pathname))
-        return serveFile(res, url.pathname);
+        return await serveFile(res, url.pathname);
     }
 
     // GET /api/mode → which mode the iPhone app uses for this account (docs/API-DATA.md → Mode). The one route open
@@ -517,11 +519,24 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
   }
 }
 
-// A file from web/public, with a traversal guard. A missing file throws ENOENT (404 in handleRequest).
+// A file from web/public. An address that names no file there answers 404: a missing file, a folder, a broken
+// %-escape, or a "." or ".." step hidden behind an encoded slash (%2F), which the URL parser leaves alone and
+// isPublicFile would otherwise judge by the wrong folder. The folder guard keeps everything inside web/public. Callers
+// await it, so any other failure reaches handleRequest's catch (500) instead of stopping the server.
 async function serveFile(res: ServerResponse, rel: string): Promise<void> {
-  const filePath = normalize(join(PUBLIC, decodeURIComponent(rel)));
+  const notFound = () => { res.writeHead(404).end("Not found"); };
+  let path: string;
+  try { path = decodeURIComponent(rel); } catch { return notFound(); }
+  if (path.split("/").some((step) => step === "." || step === "..") || /[\\\0]/.test(path)) return notFound();
+  const filePath = normalize(join(PUBLIC, path));
   if (!filePath.startsWith(PUBLIC + "/")) { res.writeHead(403).end("Forbidden"); return; }
-  const body = await readFile(filePath);
+  let body: Buffer;
+  try {
+    body = await readFile(filePath);
+  } catch (e) {
+    if (["ENOENT", "EISDIR", "ENOTDIR"].includes(String((e as NodeJS.ErrnoException).code))) return notFound();
+    throw e;
+  }
   res.writeHead(200, { "Content-Type": MIME[extname(filePath).toLowerCase()] ?? "application/octet-stream" });
   res.end(body);
 }
