@@ -101,7 +101,8 @@ auth.ares-empire.de; see ares-empire `docs/ACCOUNTS.md`).
   refusal. For them it also carries the app's icon, a schema.org `MobileApplication` block (finance, iOS, free, the store
   link, the screenshots), and the site has `robots.txt` (all but `/api/`) and `sitemap.xml` (`/` and `/demo`); the
   site is registered in Google Search Console with the file `web/public/google8ed226c085ccbdc9.html` (keep it).
-  Under the intro, the local promise has its own line with a lock (owner, 2026-12-09): payments stay on the iPhone, no
+  Under the intro, the local promise has its own line on the intro's edge, without an icon (owner, 2026-12-09; a red
+  lock read like a warning): payments stay on the iPhone, no
   bank login, no account, no Aresium server. It must stay true; the privacy policy names the exceptions the user
   starts (Export, device backups, the optional bank-format and contact messages).
   Type and colour (owner, 2026-12-09): no bust; the name "Aresium" in Roman capitals (Marcellus), all other text in
