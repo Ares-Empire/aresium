@@ -1103,16 +1103,17 @@ function RecategorizeModal({ data, pickList, isIncomeItem, onClose, onApplied })
     </div>
   );
 }
-// The privacy policy and imprint, on the hub (one controller runs every Empire site). English like the rest of the
-// website, same tab as on the hub's login page; used by the desktop (app.jsx) and the phone layout (mobile.jsx).
+// aresium.de's own privacy policy and imprint (src/web/legal-page.ts, links.ts → LEGAL), in the language the page
+// shows; used by the desktop (app.jsx) and the phone layout (mobile.jsx), in the demo and after login.
 function LegalLinks({ className }) {
+  const german = window.AresiumLanguage.language === "de";
   return (
     <footer className={className}>
-      <a href="https://www.ares-empire.de/privacy">
+      <a href={german ? "/datenschutz" : "/privacy"}>
         {window.AresiumLanguage.t("Privacy")}
       </a>
       {" · "}
-      <a href="https://www.ares-empire.de/imprint">
+      <a href={german ? "/impressum" : "/imprint"}>
         {window.AresiumLanguage.t("Imprint")}
       </a>
     </footer>

@@ -130,13 +130,15 @@ test("the page loads nothing from other hosts and its policy allows only this se
 });
 
 test("the privacy policy, footer and both fallbacks link to the right language", () => {
-  assert.match(pages.en, /href="https:\/\/www\.ares-empire\.de\/privacy">Privacy policy</);
-  assert.match(pages.en, /href="https:\/\/www\.ares-empire\.de\/imprint">Imprint</);
-  assert.match(pages.de, /href="https:\/\/www\.ares-empire\.de\/datenschutz">Datenschutzerklärung</);
-  assert.match(pages.de, /href="https:\/\/www\.ares-empire\.de\/impressum">Impressum</);
+  // aresium.de's own pages (legal-page.ts), whose contact links lead back here
+  assert.match(pages.en, /href="\/privacy">Privacy policy</);
+  assert.match(pages.en, /href="\/imprint">Imprint</);
+  assert.match(pages.de, /href="\/datenschutz">Datenschutzerklärung</);
+  assert.match(pages.de, /href="\/impressum">Impressum</);
+  assert.doesNotMatch(pages.en + pages.de, /www\.ares-empire\.de\/(privacy|imprint|datenschutz|impressum)/);
   for (const [html, imprintLink] of [
-    [pages.en, '<a href="https://www.ares-empire.de/imprint">imprint</a>'],
-    [pages.de, '<a href="https://www.ares-empire.de/impressum">Impressum</a>'],
+    [pages.en, '<a href="/imprint">imprint</a>'],
+    [pages.de, '<a href="/impressum">Impressum</a>'],
   ]) {
     const failed = html.match(/data-problem="failed" hidden>(.*?)<\/p>/);
     const noscript = html.match(/<noscript>(.*?)<\/noscript>/);

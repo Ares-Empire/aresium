@@ -1,0 +1,22 @@
+/* aresium.de's privacy policy and imprint (src/web/legal-page.ts): the text in main.text, on the contact page's layout
+   and look (forms/contact-form.css, forms/contact.css, loaded first), whose custom properties it uses for both looks.
+   The texts' own classes: .stand (the date), .address (the owner's address), .keep (an address kept on one line). */
+
+.text { padding-bottom: 8px; }
+.text h1 { margin-bottom: 8px; }
+.text .stand { margin: 0 0 26px; font-size: 12.5px; color: var(--ink-3); }
+.text h2 { margin: 34px 0 10px; font-size: 17px; font-weight: 650; letter-spacing: -0.01em; line-height: 1.35; }
+.text h3 { margin: 22px 0 6px; font-size: 14.5px; font-weight: 650; }
+.text p, .text li, .text .address { font-size: 14.5px; line-height: 1.65; color: var(--ink-2); overflow-wrap: break-word; }
+.text p { margin: 0 0 12px; }
+.text ul { margin: 0 0 12px; padding-left: 20px; }
+.text li { margin: 0 0 6px; }
+.text li::marker { color: var(--ink-3); }
+.text .address { margin: 0 0 12px; font-style: normal; }
+.text strong { color: var(--ink); font-weight: 600; }
+.text code { font-family: var(--mono); font-size: 0.9em; color: var(--ink); }
+.text a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--soft-edge); text-underline-offset: 2px; }
+.text a:hover { text-decoration-color: var(--ink); }
+.text .keep { white-space: nowrap; }
+
+.legal a[aria-current="page"] { color: var(--ink-2); }

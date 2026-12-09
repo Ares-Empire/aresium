@@ -1,0 +1,106 @@
+import assert from "node:assert/strict";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { after, test } from "node:test";
+import { LEGAL_CSP, LEGAL_PAGES, legalPage } from "./legal-page.js";
+import { CONTACT_PATHS, LEGAL } from "./links.js";
+
+const TEXTS = new URL("../../web/legal/", import.meta.url);
+const PUBLIC = new URL("../../web/public/", import.meta.url);
+const ownerDirectory = mkdtempSync(join(process.cwd(), ".test-owner-legal-"));
+after(() => rmSync(ownerDirectory, { recursive: true, force: true }));
+process.env.ARES_OWNER_FILE = join(ownerDirectory, "owner.json");
+const owner = { name: "Alex Mustermann", street: "Example Street 1", city: "12345 Example City", email: "owner@example.org" };
+writeFileSync(process.env.ARES_OWNER_FILE, JSON.stringify(owner));
+
+const entries = [...LEGAL_PAGES.entries()];
+const pages = new Map(await Promise.all(entries.map(async ([path, entry]) => [path, await legalPage(entry)] as const)));
+const text = (file: string) => readFileSync(new URL(file, TEXTS), "utf8");
+
+test("four pages: the privacy policy and imprint in English and German, at the paths every footer links", () => {
+  assert.deepEqual(LEGAL, { en: { privacy: "/privacy", imprint: "/imprint" }, de: { privacy: "/datenschutz", imprint: "/impressum" } });
+  assert.deepEqual(entries.map(([path, { name, language, file }]) => [path, name, language, file]), [
+    ["/privacy", "privacy", "en", "privacy.html"],
+    ["/imprint", "imprint", "en", "imprint.html"],
+    ["/datenschutz", "privacy", "de", "datenschutz.html"],
+    ["/impressum", "imprint", "de", "impressum.html"],
+  ]);
+  assert.deepEqual(readdirSync(TEXTS).sort(), ["datenschutz.html", "impressum.html", "imprint.html", "privacy.html"]);
+});
+
+test("each page names the owner from the owner file, links its pair, the other page and Aresium's own contact form", () => {
+  for (const [path, { name, language, title }] of entries) {
+    const page = pages.get(path) as string;
+    const other = language === "en" ? "de" : "en";
+    assert.match(page, new RegExp(`<html lang="${language}"`), path);
+    assert.ok(page.includes(`<title>${title} · Aresium</title>`), path);
+    assert.ok(page.includes(`<a class="lang" href="${LEGAL[other][name]}" hreflang="${other}" lang="${other}">`), path);
+    assert.ok(page.includes(`<link rel="alternate" hreflang="${other}" href="${LEGAL[other][name]}" />`), path);
+    assert.ok(page.includes(`<a href="${LEGAL[language][name]}" aria-current="page">`), path);
+    const footer = page.match(/<footer class="legal">([\s\S]*?)<\/footer>/)?.[1] ?? "";
+    const otherName = name === "privacy" ? "imprint" : "privacy";
+    assert.ok(footer.includes(`<a href="${LEGAL[language][otherName]}">`), path);
+    assert.ok(footer.includes(`<a href="${CONTACT_PATHS[language]}">${language === "en" ? "Contact" : "Kontakt"}</a>`), path);
+    assert.ok(page.includes(`${owner.name}<br />${owner.street}<br />${owner.city}`), path);
+    assert.ok(page.includes(`<a href="mailto:${owner.email}">${owner.email}</a>`), path);
+    assert.doesNotMatch(page, /\{\{|\}\}/, path);   // every placeholder filled
+    assert.doesNotMatch(page, /www\.ares-empire\.de\/(contact|kontakt)|href="https:\/\/www\.ares-empire\.de\/(imprint|impressum)/, path);
+    assert.match(page, /<meta name="robots" content="noindex, follow" \/>/);
+  }
+  assert.ok(pages.get("/imprint")?.includes('Contact form: <a class="keep" href="/contact">aresium.de/contact</a>'));
+  assert.ok(pages.get("/impressum")?.includes('Kontaktformular: <a class="keep" href="/kontakt">aresium.de/kontakt</a>'));
+  assert.ok(pages.get("/privacy")?.includes('<a href="/contact">aresium.de/contact</a>'));
+  assert.ok(pages.get("/datenschutz")?.includes('<a href="/kontakt">aresium.de/kontakt</a>'));
+});
+
+test("the pages load only this server's files, all of which exist and are public, and run no inline code", () => {
+  assert.doesNotMatch(LEGAL_CSP, /unsafe|\*|connect-src/);
+  for (const [path, page] of pages) {
+    for (const [, url] of page.matchAll(/<(?:script|link|img)\b[^>]*?\b(?:src|href)="([^"]+)"/g)) {
+      assert.ok(url.startsWith("/") && !url.startsWith("//"), `${path}: ${url}`);
+      if (url.startsWith("/datenschutz") || url.startsWith("/privacy") || url.startsWith("/imprint") || url.startsWith("/impressum")) continue;
+      assert.ok(existsSync(new URL(url.slice(1), PUBLIC)), `${path}: ${url} missing in web/public`);
+      assert.match(url, /^\/(app|fonts|forms|brand|site)\//, `${path}: ${url} is not in a public folder`);
+    }
+    assert.doesNotMatch(page, /<script>|<style|style="/, path);
+  }
+});
+
+test("the texts hold no personal data, only the owner file's placeholders, and read as neutral legal documents", () => {
+  for (const file of readdirSync(TEXTS)) {
+    const body = text(file);
+    // Any @ is the owner's email placeholder; no other address, name or number of the owner is written down.
+    assert.doesNotMatch(body.replaceAll("{{OWNER_EMAIL}}", ""), /@/, file);
+    assert.match(body, /\{\{OWNER_NAME\}\}<br \/>\{\{OWNER_STREET\}\}<br \/>\{\{OWNER_CITY\}\}/, file);
+    for (const slot of body.match(/\{\{[^}]*\}\}/g) ?? [])
+      assert.match(slot, /^\{\{OWNER_(NAME|STREET|CITY|EMAIL)\}\}$/, file);
+    // Neutral statements, "Sie" or "you" only where the reader is addressed (as the hub's legal pages, owner 2026-10-25).
+    const words = body.replace(/<[^>]+>/g, " ");
+    if (file === "privacy.html" || file === "imprint.html")
+      assert.deepEqual(words.match(/\bI\b|\b(?:me|my|mine|myself)\b/gi) ?? [], [], file);
+    else
+      assert.deepEqual(words.match(/\b(?:ich|mich|mir|mein\w*|du|dich|dir|dein\w*)\b/gi) ?? [], [], file);
+  }
+  // Both privacy policies have the same eleven sections, in the same order.
+  const sections = (file: string) => [...text(file).matchAll(/<h2>(\d+)\./g)].map((match) => match[1]);
+  assert.deepEqual(sections("privacy.html"), ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"]);
+  assert.deepEqual(sections("datenschutz.html"), sections("privacy.html"));
+  // The user account is the Empire's: its policy is linked in the page's language.
+  assert.ok(text("privacy.html").includes('<a href="https://www.ares-empire.de/privacy">'));
+  assert.ok(text("datenschutz.html").includes('<a href="https://www.ares-empire.de/datenschutz">'));
+});
+
+test("no page or script the website serves links the hub's privacy policy or imprint any more", () => {
+  // aresium.de's footers and pages (src/web, web/public: the front page, login, contact, the demo and the signed-in
+  // app) link its own, so their contact links lead to Aresium's form. Tests and third-party code aside.
+  const hub = /https:\/\/www\.ares-empire\.de\/(?:privacy|imprint|datenschutz|impressum)\b/;
+  for (const root of [new URL("./", import.meta.url), PUBLIC]) {
+    for (const name of readdirSync(root, { recursive: true, encoding: "utf8" })) {
+      if (!/\.(ts|tsx|js|jsx|html)$/.test(name) || name.endsWith(".test.ts") || name.startsWith("vendor")) continue;
+      assert.doesNotMatch(readFileSync(new URL(name, root), "utf8"), hub, name);
+    }
+  }
+  const panels = readFileSync(new URL("app/panels.jsx", PUBLIC), "utf8");
+  assert.match(panels, /german \? "\/datenschutz" : "\/privacy"/);
+  assert.match(panels, /german \? "\/impressum" : "\/imprint"/);
+});

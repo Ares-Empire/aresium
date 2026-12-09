@@ -606,7 +606,7 @@ test("unexpected API failures return a translated JSON sentence", async (t) => {
   }
 });
 
-test("the login form asks search engines to skip it, the front page may be found; both link the hub's privacy policy and imprint", async () => {
+test("the login form asks search engines to skip it, the front page may be found; both link Aresium's privacy policy and imprint", async () => {
   for (const path of ["/login", "/login/email"]) {
     const result = await request(path);
     assert.equal(result.status, 200);
@@ -614,8 +614,8 @@ test("the login form asks search engines to skip it, the front page may be found
       assert.doesNotMatch(result.body, /noindex/, path);
     else
       assert.match(result.body, NOINDEX_IN_HEAD, path);
-    assert.ok(result.body.includes('<a href="https://www.ares-empire.de/privacy">Privacy</a>'), path);
-    assert.ok(result.body.includes('<a href="https://www.ares-empire.de/imprint">Imprint</a>'), path);
+    assert.ok(result.body.includes('<a href="/privacy">Privacy</a>'), path);
+    assert.ok(result.body.includes('<a href="/imprint">Imprint</a>'), path);
   }
 });
 
@@ -699,8 +699,8 @@ test("the front page offers the app and the demo, not a login; the login form st
 test("the contact form is open to everyone, in its language, with its own policy, and never asks the account server", async (t) => {
   const fetch = t.mock.method(globalThis, "fetch", async () => { throw new Error("the contact page must not ask the account server"); });
   for (const [path, language, title, imprintLink] of [
-    ["/contact", "en", "Contact", '<a href="https://www.ares-empire.de/imprint">imprint</a>'],
-    ["/kontakt", "de", "Kontakt", '<a href="https://www.ares-empire.de/impressum">Impressum</a>'],
+    ["/contact", "en", "Contact", '<a href="/imprint">imprint</a>'],
+    ["/kontakt", "de", "Kontakt", '<a href="/impressum">Impressum</a>'],
   ] as const) {
     for (const headers of [{}, { cookie: "aresium_session=test-contact" }, { "accept-language": language === "en" ? "de" : "en" }]) {
       const page = await request(path, headers);
@@ -1868,3 +1868,57 @@ test(
       200);
     assert.equal(row.tags.length, 1);
   });
+
+test("aresium.de's own privacy policy and imprint are open to everyone, in their language, with the owner's details read on each request", async (t) => {
+  const fetch = t.mock.method(globalThis, "fetch", async () => { throw new Error("the legal pages must not ask the account server"); });
+  const ownerFile = process.env.ARES_OWNER_FILE as string;
+  t.after(() => rmSync(ownerFile, { force: true }));
+  writeFileSync(ownerFile, JSON.stringify(owner));
+  for (const [path, language, title, contact, other] of [
+    ["/privacy", "en", "Privacy policy", '<a href="/contact">Contact</a>', "/datenschutz"],
+    ["/imprint", "en", "Imprint", '<a href="/contact">Contact</a>', "/impressum"],
+    ["/datenschutz", "de", "Datenschutzerklärung", '<a href="/kontakt">Kontakt</a>', "/privacy"],
+    ["/impressum", "de", "Impressum", '<a href="/kontakt">Kontakt</a>', "/imprint"],
+  ] as const) {
+    for (const headers of [{}, { cookie: "aresium_session=test-legal" }, { "accept-language": language === "en" ? "de" : "en" }]) {
+      const page = await request(path, headers);
+      assert.equal(page.status, 200, path);
+      assert.match(String(page.headers["content-type"]), /text\/html/);
+      assert.equal(page.headers["content-language"], language, path);
+      assert.equal(page.headers["cache-control"], "no-store");
+      assert.match(String(page.headers["content-security-policy"]), /^default-src 'none';/);
+      assert.equal(page.headers["set-cookie"], undefined);
+      assert.match(page.body, new RegExp(`<html lang="${language}" data-theme="dark">[\\s\\S]*<title>${title} · Aresium</title>[\\s\\S]*<h1>${title}</h1>`));
+      assert.match(page.body, NOINDEX_IN_HEAD, path);
+      for (const value of [owner.name, owner.street, owner.city, `mailto:${owner.email}`])
+        assert.ok(page.body.includes(value), `${path}: ${value}`);
+      assert.match(page.body, new RegExp(`<footer class="legal">[\\s\\S]*${contact}[\\s\\S]*</footer>`));
+      assert.match(page.body, new RegExp(`<a class="lang" href="${other}"`));
+      assert.doesNotMatch(page.body, /\{\{|www\.ares-empire\.de\/(contact|kontakt)/);
+    }
+  }
+  // The file is read for every request, so a changed address shows at once; the details are escaped.
+  writeFileSync(ownerFile, JSON.stringify({ ...owner, street: "Other Street 2", name: '<b>"Owner"</b>' }));
+  const changed = await request("/impressum");
+  assert.ok(changed.body.includes("Other Street 2"));
+  assert.ok(!changed.body.includes(owner.street));
+  assert.ok(changed.body.includes("&lt;b&gt;&quot;Owner&quot;&lt;/b&gt;"));
+  assert.ok(!changed.body.includes('<b>"Owner"</b>'));
+  // Without a readable owner file the page is a server error, never a text with holes.
+  rmSync(ownerFile);
+  const logged = t.mock.method(console, "error", () => {});
+  const broken = await request("/privacy");
+  assert.equal(broken.status, 500);
+  assert.doesNotMatch(broken.body, /Privacy policy|Controller/);
+  assert.match(String(logged.mock.calls[0]?.arguments[0]), /Owner file .*cannot read file \(ENOENT\)/);
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
+test("only the four exact paths are legal pages; near misses stay behind the login", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => authResponse(401));
+  for (const path of ["/privacy/", "/Privacy", "/imprint.html", "/legal/privacy.html", "/site/../legal/imprint.html"]) {
+    const result = await request(path, { cookie: "aresium_session=test-legal-miss" });
+    assert.ok([303, 403, 404].includes(result.status), `${path} answered ${result.status}`);
+    assert.doesNotMatch(result.body, /OWNER_|Information pursuant/);
+  }
+});
