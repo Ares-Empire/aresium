@@ -1,12 +1,14 @@
-// Addresses the server's own pages link to (login-page.ts, contact-page.ts).
+// Addresses the server's own pages link to (login-page.ts, contact-page.ts, legal-page.ts).
 export const EMPIRE = "https://www.ares-empire.de";
 
 export type PageLanguage = "en" | "de";
 
-// The privacy policy and imprint live on the hub, in both languages (ares-empire webauth/legal.py).
+// aresium.de's own privacy policy and imprint, in both languages (legal-page.ts; owner, 2026-12-09: every website gets
+// its own, so their contact links lead to Aresium's form and not the hub's). The demo's and the signed-in app's footer
+// links them too (web/public/app/panels.jsx, LegalLinks).
 export const LEGAL: Record<PageLanguage, { privacy: string; imprint: string }> = {
-  en: { privacy: `${EMPIRE}/privacy`, imprint: `${EMPIRE}/imprint` },
-  de: { privacy: `${EMPIRE}/datenschutz`, imprint: `${EMPIRE}/impressum` },
+  en: { privacy: "/privacy", imprint: "/imprint" },
+  de: { privacy: "/datenschutz", imprint: "/impressum" },
 };
 
 // Aresium's own contact form, one page per language (contact-page.ts).

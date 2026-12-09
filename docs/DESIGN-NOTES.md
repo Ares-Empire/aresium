@@ -86,9 +86,17 @@ auth.ares-empire.de; see ares-empire `docs/ACCOUNTS.md`).
   contact form); `web/public/forms/contact-form.js` sends it and knows no app or language (data attributes on the
   page), `web/public/forms/contact.css` is the look. The page sends its own Content-Security-Policy (`CONTACT_CSP`):
   this server, plus `connect-src https://auth.ares-empire.de`.
-  If sending fails or JavaScript is off, the form links to the hub's imprint in the page's language.
-- Contact and login pages use `noindex, follow`. The public demo is available to search engines.
+  If sending fails or JavaScript is off, the form links to aresium.de's own imprint in the page's language.
+- `src/web/legal-page.ts` — aresium.de's own privacy policy and imprint, `/privacy` and `/imprint` (English),
+  `/datenschutz` and `/impressum` (German), open to everyone like the contact form (owner, 2026-12-09: every website
+  gets its own legal pages). The texts are `web/legal/*.html`, outside `web/public`; the frame is the contact page's,
+  with `web/public/site/legal.css`. The owner's name, address and email come from the owner file (`src/web/owner.ts`)
+  on every request, never cached; an unreadable owner file makes these four pages a 500. Every footer links them
+  through `LEGAL` in `src/web/links.ts` (the demo's `LegalLinks` in `web/public/app/panels.jsx` by path). A change to
+  what Aresium does with data changes these texts in both languages.
+- Contact, legal and login pages use `noindex, follow`. The public demo is available to search engines.
 - `src/web/server.ts` — `POST /login`, `/logout`, `POST /sso` (the hub hands over the token,
-  so coming from the hub needs no second login), and the gate: pages need the cookie; `/api/*`
+  so coming from the hub needs no second login), and the gate: pages need the cookie, except the login pages, the
+  demo and its public files, `/app`, the contact form and the four legal pages, which are answered before it; `/api/*`
   also accepts `Authorization: Bearer <token>` (iPhone app).
 - If the accounts server is down, nobody gets in (deny, never open).
