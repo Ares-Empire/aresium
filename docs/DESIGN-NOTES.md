@@ -98,6 +98,11 @@ auth.ares-empire.de; see ares-empire `docs/ACCOUNTS.md`).
   and arrow keys. Behind it a still grid whose squares light up around a mouse pointer (one canvas, drawn only while
   the light changes; never on touch screens or with reduced motion). Search engines may show it, unless it carries a
   refusal.
+  Type and colour (owner, 2026-12-09): no bust; the name "Aresium" in Roman capitals (Marcellus), all other text in
+  the Empire's Space Grotesk, both from `/fonts/` (same host, preloaded, OFL texts there). One calm red: `--red`
+  #b3263b for the flat button and fills, `--red-ink` #e8707f for links, focus rings and the active dot, `--glow`
+  (196, 36, 58) for the soft light behind the page, the phone and the grid; no glossy gradient or coloured glow on
+  the button (the bright pink-red looked cheap). The grid script reads `--glow`, so the colour lives in one place.
 - Contact, legal and login pages use `noindex, follow`. The public demo is available to search engines.
 - `src/web/server.ts` — `POST /login`, `/logout`, `POST /sso` (the hub hands over the token,
   so coming from the hub needs no second login), and the gate: pages need the cookie, except the login pages, the

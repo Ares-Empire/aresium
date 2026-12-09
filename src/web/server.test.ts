@@ -777,9 +777,17 @@ test("the front page shows one screenshot at a time, each in a phone frame with 
   assert.match(body, /prefers-reduced-motion/, "motion follows the visitor's setting");
   assert.doesNotMatch(body, /Personal finance, understood/, "the owner took the tagline out (2026-12-09)");
   assert.doesNotMatch(body, /class="mark"|data:image\/png/, "the owner took the bust out (2026-12-09)");
-  // Self-contained: the inline style and script and the files in /site/.
-  assert.doesNotMatch(body, /<script[^>]*\bsrc=|<link\b|@import|url\(/);
+  // Self-contained: the inline style and script, the files in /site/ and the two fonts in /fonts/, nothing from other hosts.
+  assert.doesNotMatch(body, /<script[^>]*\bsrc=|@import/);
   for (const [, src] of body.matchAll(/\bsrc="([^"]*)"/g)) assert.match(src, /^\/site\//, src);
+  const fonts = ["/fonts/Marcellus-Regular.ttf", "/fonts/SpaceGrotesk-Variable.ttf"];
+  const links = [...body.matchAll(/<link\b[^>]*>/g)].map(([tag]) => tag);
+  assert.deepEqual(links, fonts.map((font) => `<link rel="preload" href="${font}" as="font" type="font/ttf" crossorigin />`));
+  assert.deepEqual([...body.matchAll(/url\(([^)]*)\)/g)].map(([, url]) => url), fonts.map((font) => `"${font}"`));
+  for (const font of fonts) assert.equal((await request(font)).status, 200, font);
+  // The owner's choice (2026-12-09): the name in Roman capitals, the text in Space Grotesk.
+  assert.match(body, /h1 \{[^}]*font-family: "Marcellus"/);
+  assert.match(body, /body \{[^}]*font-family: "Space Grotesk"/);
 });
 
 test("the contact form answers only GET and HEAD; anything else stays behind the login", async (t) => {

@@ -141,17 +141,28 @@ export function welcomePage(error = ""): string {
 <meta name="description" content="${esc(DESCRIPTION)}" />
 <meta property="og:title" content="Aresium" />
 <meta property="og:description" content="${esc(DESCRIPTION)}" />
-${error ? `<meta name="robots" content="noindex, follow" />\n` : ""}<style>
+${error ? `<meta name="robots" content="noindex, follow" />\n` : ""}<link rel="preload" href="/fonts/Marcellus-Regular.ttf" as="font" type="font/ttf" crossorigin />
+<link rel="preload" href="/fonts/SpaceGrotesk-Variable.ttf" as="font" type="font/ttf" crossorigin />
+<style>
+  /* The name in Roman capitals (Marcellus), everything else in the Empire's Space Grotesk; both served from /fonts/
+     (SIL Open Font License, the OFL-*.txt files there). The owner chose this on 2026-12-09. */
+  @font-face { font-family: "Marcellus"; src: url("/fonts/Marcellus-Regular.ttf") format("truetype");
+    font-weight: 400; font-style: normal; font-display: fallback; }
+  @font-face { font-family: "Space Grotesk"; src: url("/fonts/SpaceGrotesk-Variable.ttf") format("truetype");
+    font-weight: 300 700; font-style: normal; font-display: swap; }
+  /* One calm red (2026-12-09: the bright pink-red with a glossy gradient and glow looked cheap). --red fills,
+     --red-ink is the lighter tone for text and focus rings, --glow is the same hue for the soft light (r, g, b). */
   :root {
-    color-scheme: dark; --bg: #08090c; --text: #f6f7fb; --soft: #c4c8d2; --mute: #959baa; --red: #ff3b56;
+    color-scheme: dark; --bg: #08090c; --text: #f6f7fb; --soft: #c4c8d2; --mute: #959baa;
+    --red: #b3263b; --red-hover: #c22e44; --red-ink: #e8707f; --glow: 196, 36, 58;
     --line: rgba(255,255,255,0.05);
   }
   * { box-sizing: border-box; }
   html { background: var(--bg); }
   body {
-    margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    margin: 0; font-family: "Space Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
     color: var(--text); line-height: 1.5;
-    background: radial-gradient(70% 760px at 50% 0%, rgba(255,45,75,0.13), transparent 70%) no-repeat, var(--bg);
+    background: radial-gradient(70% 760px at 50% 0%, rgba(var(--glow), 0.12), transparent 70%) no-repeat, var(--bg);
   }
   /* The background grid. It stays still; the canvas lights its squares around a mouse pointer (the script). */
   .grid {
@@ -173,25 +184,28 @@ ${error ? `<meta name="robots" content="noindex, follow" />\n` : ""}<style>
   }
   .top { display: grid; grid-template-columns: minmax(0, 1fr); gap: 40px; }
   .hero { text-align: center; max-width: 480px; margin: 0 auto; }
-  h1 { margin: 0 0 10px; font-size: 34px; line-height: 1.15; font-weight: 700; letter-spacing: -0.02em; }
+  h1 {
+    margin: 0 0 14px; font-family: "Marcellus", "Times New Roman", serif; font-size: 38px; line-height: 1.1;
+    font-weight: 400; letter-spacing: 0.12em; text-transform: uppercase;
+  }
   .intro { margin: 0 0 26px; font-size: 16px; color: var(--soft); }
   .cta { display: flex; justify-content: center; }
   .button {
     display: inline-flex; align-items: center; justify-content: center; text-decoration: none;
-    min-width: 230px; height: 48px; padding: 0 24px; font-size: 15px; font-weight: 650; color: #fff;
-    border-radius: 13px; background: linear-gradient(180deg, #ff3b56, #e11030);
-    box-shadow: 0 8px 24px rgba(225,16,48,0.32); transition: filter .18s;
+    min-width: 230px; height: 48px; padding: 0 24px; font-size: 15px; font-weight: 600; color: #fff;
+    border-radius: 12px; background: var(--red);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.12), 0 1px 2px rgba(0,0,0,0.5); transition: background-color .18s;
   }
-  .button:hover { filter: brightness(1.06); }
+  .button:hover { background: var(--red-hover); }
   .badge { display: inline-block; line-height: 0; }
   .badge img { height: 50px; width: auto; }
   .alt { margin: 14px 0 0; font-size: 14px; color: var(--mute); }
   /* Inline padding widens the link's tap area to 44 px without moving the line. */
-  .alt a { color: #ff5c73; text-decoration: none; padding: 12px 2px; margin: 0 -2px; }
+  .alt a { color: var(--red-ink); text-decoration: none; padding: 12px 2px; margin: 0 -2px; }
   .alt a:hover { text-decoration: underline; }
   .err {
     margin: 0 auto 16px; max-width: 360px; padding: 9px 12px; font-size: 13px; color: #ffd7dc;
-    border-radius: 11px; background: rgba(225,16,48,0.16); border: 1px solid rgba(255,80,100,0.4);
+    border-radius: 11px; background: rgba(var(--glow), 0.16); border: 1px solid rgba(var(--glow), 0.5);
   }
 
   /* The screenshots: one at a time, each in a phone frame. --sw is the screen's width; the pictures are 660 × 1434. */
@@ -200,7 +214,7 @@ ${error ? `<meta name="robots" content="noindex, follow" />\n` : ""}<style>
   .stage::before {
     content: ""; position: absolute; left: 50%; top: calc(6px + var(--bz) + var(--sw) * 1.0864);
     width: calc(var(--sw) * 2); height: calc(var(--sw) * 2.7); transform: translate(-50%, -50%); pointer-events: none;
-    background: radial-gradient(closest-side, rgba(255,45,75,0.2), rgba(255,45,75,0.06) 55%, transparent);
+    background: radial-gradient(closest-side, rgba(var(--glow), 0.18), rgba(var(--glow), 0.05) 55%, transparent);
   }
   .track {
     position: relative; display: flex; margin: 0 -16px; overflow-x: auto; overscroll-behavior-x: contain;
@@ -224,7 +238,7 @@ ${error ? `<meta name="robots" content="noindex, follow" />\n` : ""}<style>
     display: block; width: var(--sw); height: auto; aspect-ratio: 660 / 1434;
     border-radius: calc(var(--sw) * 0.14); background: #000;
   }
-  .track:focus-visible .phone { box-shadow: 0 0 0 1px rgba(0,0,0,0.85), 0 0 0 4px #ff5c73; }
+  .track:focus-visible .phone { box-shadow: 0 0 0 1px rgba(0,0,0,0.85), 0 0 0 4px var(--red-ink); }
   figcaption { max-width: 380px; margin: 18px auto 0; padding: 0 16px; font-size: 15px; line-height: 1.4; color: var(--soft); }
   .controls { display: none; align-items: center; justify-content: center; gap: 4px; margin-top: 8px; }
   .shots.ready .controls { display: flex; }
@@ -238,7 +252,7 @@ ${error ? `<meta name="robots" content="noindex, follow" />\n` : ""}<style>
     transition: width .25s, background-color .25s;
   }
   .dots button:hover::before { background: rgba(255,255,255,0.55); }
-  .dots button[aria-current="true"]::before { width: 22px; background: var(--red); }
+  .dots button[aria-current="true"]::before { width: 22px; background: var(--red-ink); }
   .arrow {
     border-radius: 50%; border: 1px solid rgba(255,255,255,0.16); background: rgba(18,19,24,0.85);
     transition: border-color .18s, background-color .18s, opacity .18s;
@@ -252,8 +266,8 @@ ${error ? `<meta name="robots" content="noindex, follow" />\n` : ""}<style>
   .points p { margin: 0 auto; max-width: 340px; font-size: 14px; color: var(--mute); }
   footer { margin: 40px 0 0; text-align: center; font-size: 12.5px; color: #7d8392; }
   footer a { display: inline-block; padding: 13px 3px; color: var(--mute); text-decoration: none; }
-  footer a:hover { color: #ff5c73; }
-  a:focus-visible, button:focus-visible { outline: 2px solid #ff5c73; outline-offset: 2px; border-radius: 8px; }
+  footer a:hover { color: var(--red-ink); }
+  a:focus-visible, button:focus-visible { outline: 2px solid var(--red-ink); outline-offset: 2px; border-radius: 8px; }
   .arrow:focus-visible, .dots button:focus-visible { border-radius: 50%; }
 
   @media (min-width: 760px) {
@@ -267,7 +281,7 @@ ${error ? `<meta name="robots" content="noindex, follow" />\n` : ""}<style>
     main { padding: 64px 40px 32px; }
     .top { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 48px; }
     .hero { text-align: left; margin: 0; max-width: 440px; justify-self: center; }
-    h1 { font-size: 44px; }
+    h1 { font-size: 50px; }
     .intro { font-size: 17px; }
     .cta { justify-content: flex-start; }
     .err { margin-left: 0; }
@@ -422,6 +436,7 @@ ${error ? `<meta name="robots" content="noindex, follow" />\n` : ""}<style>
   var ctx = canvas.getContext && canvas.getContext("2d");
   if (!ctx) return;
   var S = ${GRID}, REACH = S * 2.4, RISE = 90, FALL = 650;
+  var GLOW = getComputedStyle(document.documentElement).getPropertyValue("--glow").trim() || "196, 36, 58";
   var lit = new Map(); // square (row * cols + column) -> light from 0 to 1
   var cols = 0, sized = false, x = -1e4, y = -1e4, frame = 0, then = 0;
   var size = function () {
@@ -459,9 +474,9 @@ ${error ? `<meta name="robots" content="noindex, follow" />\n` : ""}<style>
       lit.set(k, light);
       var left = (k % cols) * S, top = Math.floor(k / cols) * S;
       ctx.globalAlpha = light;
-      ctx.fillStyle = "rgba(255,59,86,0.1)";
+      ctx.fillStyle = "rgba(" + GLOW + ", 0.1)";
       ctx.fillRect(left + 1, top + 1, S - 1, S - 1);
-      ctx.fillStyle = "rgba(255,59,86,0.6)";
+      ctx.fillStyle = "rgba(" + GLOW + ", 0.6)";
       ctx.fillRect(left, top, S + 1, 1);
       ctx.fillRect(left, top + S, S + 1, 1);
       ctx.fillRect(left, top + 1, 1, S - 1);
