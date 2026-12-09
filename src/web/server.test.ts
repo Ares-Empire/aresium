@@ -2005,7 +2005,7 @@ test("the front page tells search engines what the app is, and says on its own l
   assert.equal(data.operatingSystem, "iOS");
   assert.equal(data.downloadUrl, APP_STORE);
   assert.equal(data.screenshot.length, 4);
-  assert.match(body, /<p class="local"><svg[^>]*aria-hidden="true"[\s\S]*?<strong>Your payments never leave your iPhone\.<\/strong> No bank login, no account,\s+no Aresium server: we never see them\.<\/span><\/p>/);
+  assert.match(body, /<p class="local"><strong>Your payments never leave your iPhone\.<\/strong> No bank login, no account,\s+no Aresium server: we never see them\.<\/p>/);
 });
 
 test("a public address that names no file answers 404 and the server keeps running", async (t) => {

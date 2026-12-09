@@ -135,7 +135,6 @@ const APP_DATA = JSON.stringify({
 }).replace(/</g, "\\u003c");
 // The background grid's square in CSS pixels; the CSS lines and the script's lit squares both use it.
 const GRID = 48;
-const LOCK = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><rect x="5" y="10.5" width="14" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8" /><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>`;
 const CHEVRON = (path: string) =>
   `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="${path}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>`;
 
@@ -212,12 +211,9 @@ ${error ? `<meta name="robots" content="noindex, follow" />\n` : ""}<link rel="c
     font-weight: 400; letter-spacing: 0.12em; text-transform: uppercase;
   }
   .intro { margin: 0 0 14px; font-size: 16px; color: var(--soft); }
-  /* The local promise: its own line, a lock in the lighter red, the claim in full white. */
-  .local {
-    display: flex; gap: 10px; align-items: flex-start; justify-content: center; text-align: left;
-    margin: 0 auto 26px; max-width: 420px; font-size: 14.5px; line-height: 1.45; color: var(--mute);
-  }
-  .local svg { flex: none; margin-top: 1px; color: var(--red-ink); }
+  /* The local promise: its own line under the intro, on the same edge; the claim in full white. No icon (owner,
+     2026-12-09: a red lock read like a warning). */
+  .local { margin: 0 0 26px; font-size: 15px; line-height: 1.45; color: var(--mute); }
   .local strong { color: var(--text); font-weight: 600; }
   .cta { display: flex; justify-content: center; }
   .button {
@@ -314,7 +310,6 @@ ${error ? `<meta name="robots" content="noindex, follow" />\n` : ""}<link rel="c
     h1 { font-size: 50px; }
     .intro { font-size: 17px; }
     .cta { justify-content: flex-start; }
-    .local { justify-content: flex-start; margin-left: 0; }
     .err { margin-left: 0; }
     /* The phone fits the window's height, and its column's width with room for the arrows. */
     .shots { --sw: clamp(220px, min((100vh - 230px) * 0.46, 50vw - 210px), 280px); }
@@ -344,8 +339,8 @@ ${error ? `<meta name="robots" content="noindex, follow" />\n` : ""}<link rel="c
       <header class="hero">
         <h1>Aresium</h1>
         <p class="intro">See where your money goes, month by month, from the files your bank already gives you.</p>
-        <p class="local">${LOCK}<span><strong>Your payments never leave your iPhone.</strong> No bank login, no account,
-          no Aresium server: we never see them.</span></p>
+        <p class="local"><strong>Your payments never leave your iPhone.</strong> No bank login, no account,
+          no Aresium server: we never see them.</p>
         ${errHtml(error)}
         <div class="cta">${getApp}</div>
         <p class="alt"><a href="/demo">Try it in the browser</a> with made-up data</p>
