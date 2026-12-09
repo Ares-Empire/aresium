@@ -33,11 +33,14 @@ test("website initial load, refresh and import explicitly request English", asyn
   for (const request of requests) assert.equal(request.headers["Accept-Language"], "en");
 });
 
-test("the demo's band shows Apple's App Store badge, linked to aresium.de/app, with its alt text in the page's language", async () => {
+test("the demo's band shows Apple's App Store badge and its alt text in the page's language, linked to aresium.de/app", async () => {
   const dashboard = buildDashboard({ months: [], categories: [], transactions: [], balanceByDay: {}, openingBalance: 0, databaseCategoryNames: [] });
   const scripts = await Promise.all(["language.js", "data.js"].map((script) =>
     readFile(new URL(`../../web/public/app/${script}`, import.meta.url), "utf8")));
-  for (const [language, alt] of [["en", "Download on the App Store"], ["de", "Laden im App Store"]]) {
+  for (const [language, badge, alt] of [
+    ["en", "app-store-badge\\.svg", "Download on the App Store"],
+    ["de", "app-store-badge-de\\.svg", "Laden im App Store"],
+  ]) {
     const added: { className: string; innerHTML: string }[] = [];
     class XHR {
       url = "";
@@ -66,7 +69,7 @@ test("the demo's band shows Apple's App Store badge, linked to aresium.de/app, w
     const band = added.find((element) => element.className === "demo-band");
     assert.ok(band, language);
     assert.match(band.innerHTML,
-      new RegExp(`<a href="/app"><img src="/site/app-store-badge\\.svg" alt="${alt}" width="120" height="40"></a>$`), language);
+      new RegExp(`<a href="/app"><img src="/site/${badge}" alt="${alt}" width="120" height="40"></a>$`), language);
     assert.doesNotMatch(band.innerHTML, /Get the app|App bekommen/, language);
   }
 });

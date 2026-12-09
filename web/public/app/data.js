@@ -205,12 +205,18 @@
     const band = document.createElement("div");
     band.className = "demo-band";
     const tr = (s) => window.AresiumLanguage?.t(s) || s;
+    // Apple's badge in the page's language: its German one (unaltered, same size) on German pages, else the English.
+    const badge = window.AresiumLanguage?.language === "de"
+      ? "/site/app-store-badge-de.svg"
+      : "/site/app-store-badge.svg";
     band.innerHTML = '<span class="demo-dot"></span><span><b>' + tr("Sample data") + '</b> · '
       + tr("a made-up account to look around")
       + '</span>'
       + '<a href="'
       + GET_APP
-      + '"><img src="/site/app-store-badge.svg" alt="'
+      + '"><img src="'
+      + badge
+      + '" alt="'
       + tr("Download on the App Store")
       + '" width="120" height="40"></a>';
     document.body.appendChild(band);
