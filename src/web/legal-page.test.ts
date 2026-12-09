@@ -104,3 +104,29 @@ test("no page or script the website serves links the hub's privacy policy or imp
   assert.match(panels, /german \? "\/datenschutz" : "\/privacy"/);
   assert.match(panels, /german \? "\/impressum" : "\/imprint"/);
 });
+
+test("the privacy policies say what happens, not more (review of 2026-12-09)", () => {
+  // Each pair: a claim the first draft made that isn't true, and what is true instead (ares-empire docs/PRIVACY.md,
+  // empire-ios docs/apps/Aresium.md and docs/APP-STORE.md).
+  const checks: Record<string, { gone: RegExp[]; present: string[] }> = {
+    "privacy.html": {
+      gone: [/shared by the Ares apps/, /names or account numbers/, /stored in log files/, /Resend, Inc\./, /at most 6 months/],
+      present: ["which no other app uses", "keeps no log of the requests", "cannot recognise a person's name",
+        "discards the app's version and language", "tries again later by itself", "a name is required",
+        "QR code recognition", "notifications do not pass through any server", "up to a daily limit",
+        "Resend (Plus Five Five, Inc.), USA"],
+    },
+    "datenschutz.html": {
+      gone: [/gemeinsamen Speicherbereich/, /Namen oder Kontonummern/, /in Logdateien gespeichert/, /Resend, Inc\./, /höchstens 6 Monate/],
+      present: ["den keine andere App nutzt", "führt kein Protokoll der von ihr beantworteten Anfragen",
+        "können diese Prüfungen nicht", "verwirft Version und Sprache der App", "von selbst erneut",
+        "ist ein Name erforderlich", "QR-Code-Erkennung", "laufen über keinen Server", "täglichen Höchstzahl",
+        "Resend (Plus Five Five, Inc.), USA"],
+    },
+  };
+  for (const [file, { gone, present }] of Object.entries(checks)) {
+    const body = text(file);
+    for (const claim of gone) assert.doesNotMatch(body, claim, file);
+    for (const fact of present) assert.ok(body.includes(fact), `${file}: ${fact}`);
+  }
+});

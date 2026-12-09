@@ -12,18 +12,15 @@ Empire are described in the privacy policy of Ares Empire
 
 <h2>2. Hosting and server log files</h2>
 <p>The website aresium.de and the account server auth.ares-empire.de, which receives the messages and submissions
-described below, run on a server operated by netcup GmbH, Karlsruhe, in Germany. Each time the website is accessed and
-each time the app sends a request, the following data is processed:</p>
-<ul>
-  <li>the IP address of the requesting device,</li>
-  <li>the date and time of the request,</li>
-  <li>the address requested (URL) and the status code of the response,</li>
-  <li>for the account server also the browser identification (user agent) and the previously visited page
-    (referrer).</li>
-</ul>
-<p>This data is stored in log files; since 7 December 2026 the account server's request log no longer contains the IP
-address. The request log of the account server is deleted after 5 days, the server's other log files after 14 days.
-The demo (aresium.de/demo) shows made-up sample data and stores nothing about its visitors.</p>
+described below, run on a server operated by netcup GmbH, Karlsruhe, in Germany. To answer a request to the website or
+from the app, the IP address of the requesting device, the date and time, the address requested (URL) and the status
+code of the response are processed.</p>
+<p>The website keeps no log of the requests it answers. Only errors are recorded, by the website and by the web server
+in front of it; such an entry can contain the data above and is deleted after 14 days. The account server's request
+log contains the date and time, the address requested, the status code, the browser identification (user agent) and
+the previously visited page (referrer), but not the IP address (since 7 December 2026), and is deleted after 5 days.
+To limit login attempts, messages and submissions, the account server uses the IP address only in its memory. The
+demo (aresium.de/demo) shows made-up sample data; nothing entered in it reaches the server.</p>
 <p>The purposes are providing the website and the services, the security of the systems, error analysis and the
 prevention of misuse, for example by limiting login attempts. The legal basis is Art. 6(1)(f) GDPR; the legitimate
 interest lies in these purposes.</p>
@@ -32,26 +29,30 @@ interest lies in these purposes.</p>
 <p>After login on aresium.de, a cookie (<code>aresium_session</code>) containing the login token is set. It is
 technically necessary to stay logged in, is valid for 30 days and is deleted on logout. The legal basis is
 § 25(2) no. 2 TDDDG and Art. 6(1)(b) GDPR. No other cookies and no analytics or tracking services are used.</p>
-<p>When a light or dark appearance is chosen on aresium.de, the choice is kept in the browser's local storage
-(localStorage) so that the next visit opens in it; the language and the display settings chosen in the demo or after
-login are kept there in the same way. They are not transmitted and can be deleted with the browser's site data. The
-legal basis is § 25(2) no. 2 TDDDG.</p>
+<p>When a light or dark appearance, the language or a display setting is chosen on aresium.de, the choice is kept in
+the browser's local storage (localStorage) so that the next visit opens with it. It is not transmitted and can be
+deleted with the browser's site data. The legal basis is § 25(2) no. 2 TDDDG.</p>
+<p>Only the controller has access to the dashboard behind the login, which holds the controller's own data. There, the
+chosen language is also sent with the dashboard's requests, two display choices are saved on the server, and the
+local storage can keep names from the controller's own payments after logout.</p>
 
 <h2>4. Contact form and email</h2>
 <p>When the contact form on aresium.de (<a href="/contact">aresium.de/contact</a>) is used, the email address, the
 message, the name (if provided), the chosen topic (for example a request for the app), the language of the page and
-the time of the message are processed. The browser sends the message to the account server, where it is stored and
-forwarded to the controller by email; the email address provided is used as the reply address and, for a request for
-the app, to send the link for installing it. The IP address is used to limit the number of messages per sender
+the time of the message are processed. The browser sends the message to the account server, where it is stored for the
+controller to read; up to a daily limit, it is also forwarded to the controller by email. The email address provided
+is used as the reply address and, for a request for the app, to send the link for installing it. The IP address is used to limit the number of messages per sender
 (section 2). When the controller is contacted by email, the data sent is processed in the same way.</p>
 <p>The purpose is handling and answering the enquiry. The legal basis is Art. 6(1)(f) GDPR; where the enquiry concerns
 a user account or the use of the services, Art. 6(1)(b) GDPR. Messages are deleted 12 months after the enquiry has been
-closed.</p>
+closed: on the account server automatically, in the controller's mailbox by hand.</p>
 
 <h2>5. Login on aresium.de</h2>
 <p>The demo, the contact form and the iPhone app can be used without a user account. Logging in on aresium.de uses the
 user account of Ares Empire: on login, the email address and password are sent to the account server, which checks
-them and the access to Aresium. The user account itself (sign-up, approval, emails, notices of logins from new
+them and the access to Aresium; a visitor logged in on www.ares-empire.de is handed over with the login token instead.
+While logged in, the website has the account server confirm the login token and the access again, at most once a
+minute, together with the IP address of the device. The user account itself (sign-up, approval, emails, notices of logins from new
 devices, deletion) is described in the privacy policy of Ares Empire
 (<a href="https://www.ares-empire.de/privacy">www.ares-empire.de/privacy</a>). The legal basis is Art. 6(1)(b)
 GDPR.</p>
@@ -65,40 +66,50 @@ are assigned to categories on the iPhone, using a list of known shops included i
 app. This data is not transmitted to the Ares Empire servers or to any third party; the
 controller has no access to it.</p>
 <p>Receipts can be photographed with the camera or chosen from the photo library. The photo is read on the iPhone
-with the text recognition of iOS and then discarded; only the recognised text and the shop, date, amount, currency and
-payment method are stored, also only on the iPhone, where a receipt is linked to the matching transaction. This data
-is not transmitted to the Ares Empire servers or to any third party either.</p>
+with the text and QR code recognition of iOS and then discarded; only the recognised text and the shop, date, time,
+amount, currency, payment method and category are stored, also only on the iPhone, where a receipt is linked to the
+matching transaction. This data is not transmitted to the Ares Empire servers or to any third party either.</p>
+<p>If messages are switched on in the app's settings, Aresium sets up reminders to import and a review of each month
+as notifications on the iPhone itself; a review shows the month's spending and income and the category with the most
+spending, and while the lock is on, no amounts are shown. These notifications do not pass through any server.</p>
 <p>The processing on the iPhone serves to provide Aresium's functions (Art. 6(1)(b) GDPR); storing the data on the
 iPhone is strictly necessary for this (§ 25(2) no. 2 TDDDG).</p>
 <p>The data is deleted with "Delete Aresium data on this iPhone" in the app's settings, with "Forgot the code?" while
-the app is locked, and when the app is removed from the iPhone. For the widgets, the current month's totals are kept
-in a storage area on the iPhone shared by the Ares apps and are deleted together with the other data; while the lock
-is on, no totals are kept there.</p>
+the app is locked, and when the app is removed from the iPhone. For the widgets, the latest month's spending (in total,
+day by day and per category) and the date of the newest transaction are kept in a storage area of Aresium's own on
+the iPhone, which no other app uses; they are deleted together with the other data, and while the lock is on, none are
+kept there.</p>
 <p>With "Export", the data can be saved or shared as a file and restored from such an export. Device backups, such as
 iCloud Backup, may include Aresium's data; the terms of the respective provider apply. Exported files and device
 backups are not deleted when the data is deleted in the app.</p>
 <p>Aresium can be locked with Face ID and/or a six-digit code of its own. Face ID is checked by iOS on the iPhone; the
 app only receives the result. The own code is stored only as a hash in the iPhone's keychain.</p>
-<p>If Aresium does not recognise the format of a bank file, the format can, after confirmation, be sent voluntarily
-together with the bank's name as entered, so that Aresium recognises it in future. Only the column headings and their
-meaning, the separator, the date and number format, the bank's name and the app's version and language are sent; no
-transactions, amounts, names or account numbers. A format that appears to contain such information is neither sent
-nor accepted. Likewise, the name of a bank that Aresium does not know yet can be sent voluntarily; only the name as
-entered and the app's version and language are sent. The information is stored on the account server and forwarded
-to the controller by email. The IP
-address is processed as described in section 2 and is also used to limit the number of submissions. The legal basis
-is Art. 6(1)(f) GDPR; the legitimate interest lies in supporting further banks and bank formats and in protection
-against misuse. The information is deleted once the bank or format has been added to Aresium, at the latest after 12
-months.</p>
+<p>If Aresium does not recognise the format of a bank file, the format can be sent voluntarily together with the bank's
+name as entered, so that Aresium recognises it in future: the column headings and their meaning, the separator, the
+date and number format and the bank's name. Likewise, the name of a bank that Aresium does not know yet can be sent
+voluntarily. The app shows what is sent ("What is sent?"), and nothing is sent before Send is tapped; the app's
+version and language go along. A format with column headings is accepted only when its date and amount columns carry
+recognisable headings, so that a row of payments cannot pass as headings, and the app and the account server refuse
+text that looks like an IBAN, an account number, an email address, a date, an amount or a long number, in the
+format and in the bank's name. These checks cannot recognise a person's name that is typed as the bank's name or
+contained in a column heading. The account server discards the app's version and language, stores the bank's name and
+the format, and forwards them to the controller by email up to a daily limit. If a send fails, the app keeps it on the
+iPhone and tries again later by itself; it is deleted with Aresium's data as described above. The IP address is
+processed as described in section 2 and is also used to limit the number of submissions. The legal basis is
+Art. 6(1)(f) GDPR; the legitimate interest lies in supporting further banks and bank formats and in protection against
+misuse. The information is kept until the bank or format has been added to Aresium, or a requested bank has been
+decided against, and at most 12 months: after 12 months the account server deletes it automatically; earlier
+deletion and the deletion of the emails are done by hand.</p>
 <p>Messages sent with "Contact &amp; support" in Aresium are processed like messages sent with the contact form
-(section 4); the type of message, the app version and the iOS version are sent as well.</p>
+(section 4). There, a name is required, and the type of message, the app's name and version, the iOS version, the
+device type (for example iPhone) and the language are sent along; the form shows these details before sending.</p>
 <p>The app contains no analytics, advertising or tracking functions.</p>
 
 <h2>7. Recipients</h2>
 <p>Personal data is transmitted to, or processed on behalf of the controller by, the following recipients:</p>
 <ul>
   <li>netcup GmbH, Karlsruhe, Germany: operation of the server (processing on behalf under Art. 28 GDPR),</li>
-  <li>Resend, Inc., USA: sending emails (forwarding of messages and of submitted bank formats and bank names; for the
+  <li>Resend (Plus Five Five, Inc.), USA: sending emails (forwarding of messages and of submitted bank formats and bank names; for the
     user account, the emails described in the privacy policy of Ares Empire),</li>
   <li>IONOS SE, Montabaur, Germany: the controller's email mailbox.</li>
 </ul>
@@ -112,7 +123,7 @@ European Commission has adopted an adequacy decision (Art. 45 GDPR).</p>
 <p>Personal data is deleted as soon as it is no longer needed for its purpose and no statutory retention obligations
 apply. The periods for the individual processing operations are stated in sections 2 to 6.</p>
 <p>To restore the services after errors or outages, their data is backed up daily. Backups are kept for 7 days on
-the server and, encrypted, for at most 6 months on a computer of the controller. Deleted data is removed from the
+the server and, encrypted, for at most about 6 months on a computer of the controller. Deleted data is removed from the
 backups at the latest when these periods end. The legal basis is Art. 6(1)(f) GDPR; the legitimate interest is the
 security and availability of the services.</p>
 
@@ -134,6 +145,6 @@ authority responsible for the controller is the Bayerisches Landesamt für Daten
 91522 Ansbach, Germany, <a href="https://www.lda.bayern.de">www.lda.bayern.de</a>.</p>
 
 <h2>11. Required information and automated decisions</h2>
-<p>An email address is required to answer messages sent with the contact form or with "Contact &amp; support" in
-Aresium; logging in on aresium.de requires a user account. No automated decision-making, including profiling
+<p>An email address is required to answer messages sent with the contact form; "Contact &amp; support" in Aresium needs a
+name and an email address. Logging in on aresium.de requires a user account. No automated decision-making, including profiling
 (Art. 22 GDPR), takes place.</p>
