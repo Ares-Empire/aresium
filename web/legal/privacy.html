@@ -30,10 +30,11 @@ interest lies in these purposes.</p>
 technically necessary to stay logged in, is valid for 30 days and is deleted on logout. The legal basis is
 § 25(2) no. 2 TDDDG and Art. 6(1)(b) GDPR. No other cookies and no analytics or tracking services are used.</p>
 <p>When a light or dark appearance, the language or a display setting is chosen on aresium.de, the choice is kept in
-the browser's local storage (localStorage) so that the next visit opens with it. It is not transmitted and can be
-deleted with the browser's site data. The legal basis is § 25(2) no. 2 TDDDG.</p>
+the browser's local storage (localStorage) so that the next visit opens with it; it can be deleted with the browser's
+site data. Outside the dashboard behind the login, these choices stay in the browser; the language that the contact
+form sends with a message is the language of its page (section 4). The legal basis is § 25(2) no. 2 TDDDG.</p>
 <p>Only the controller has access to the dashboard behind the login, which holds the controller's own data. There, the
-chosen language is also sent with the dashboard's requests, two display choices are saved on the server, and the
+chosen language is sent with the dashboard's requests, two display choices are saved on the server, and the
 local storage can keep names from the controller's own payments after logout.</p>
 
 <h2>4. Contact form and email</h2>
@@ -44,15 +45,17 @@ controller to read; up to a daily limit, it is also forwarded to the controller 
 is used as the reply address and, for a request for the app, to send the link for installing it. The IP address is used to limit the number of messages per sender
 (section 2). When the controller is contacted by email, the data sent is processed in the same way.</p>
 <p>The purpose is handling and answering the enquiry. The legal basis is Art. 6(1)(f) GDPR; where the enquiry concerns
-a user account or the use of the services, Art. 6(1)(b) GDPR. Messages are deleted 12 months after the enquiry has been
-closed: on the account server automatically, in the controller's mailbox by hand.</p>
+a user account or the use of the services, Art. 6(1)(b) GDPR. A message stays on the account server until the controller marks
+the enquiry as dealt with; the account server deletes it automatically 12 months after that date. The copy in the
+controller's mailbox is deleted by hand 12 months after the enquiry has been dealt with. Resend's copy of the
+forwarded email is described in section 7.</p>
 
 <h2>5. Login on aresium.de</h2>
 <p>The demo, the contact form and the iPhone app can be used without a user account. Logging in on aresium.de uses the
 user account of Ares Empire: on login, the email address and password are sent to the account server, which checks
 them and the access to Aresium; a visitor logged in on www.ares-empire.de is handed over with the login token instead.
-While logged in, the website has the account server confirm the login token and the access again, at most once a
-minute, together with the IP address of the device. The user account itself (sign-up, approval, emails, notices of logins from new
+While the website is used after login, it has the account server confirm the login token and the access again
+whenever the last confirmation is more than a minute old, and sends the IP address of the device along. The user account itself (sign-up, approval, emails, notices of logins from new
 devices, deletion) is described in the privacy policy of Ares Empire
 (<a href="https://www.ares-empire.de/privacy">www.ares-empire.de/privacy</a>). The legal basis is Art. 6(1)(b)
 GDPR.</p>
@@ -66,17 +69,20 @@ are assigned to categories on the iPhone, using a list of known shops included i
 app. This data is not transmitted to the Ares Empire servers or to any third party; the
 controller has no access to it.</p>
 <p>Receipts can be photographed with the camera or chosen from the photo library. The photo is read on the iPhone
-with the text and QR code recognition of iOS and then discarded; only the recognised text and the shop, date, time,
-amount, currency, payment method and category are stored, also only on the iPhone, where a receipt is linked to the
-matching transaction. This data is not transmitted to the Ares Empire servers or to any third party either.</p>
-<p>If messages are switched on in the app's settings, Aresium sets up reminders to import and a review of each month
-as notifications on the iPhone itself; a review shows the month's spending and income and the category with the most
-spending, and while the lock is on, no amounts are shown. These notifications do not pass through any server.</p>
+with the text and QR code recognition of iOS and then discarded. Stored, also only on the iPhone, are the recognised
+text, the details read from it or entered and corrected in the app (such as the shop, date, time, amount, currency,
+payment method and category) and which transaction the receipt belongs to (and which ones were ruled out). This data is not transmitted to the Ares Empire servers or to any third party either.</p>
+<p>Aresium keeps on the iPhone the date of the last import, overall and for each account, also while messages are
+switched off. If messages are switched on in the app's settings, Aresium sets up notifications on the iPhone itself:
+reminders to import, which say how many days ago the last import was, and a review of each month, which shows the
+month's spending and income and the category with the most spending. While the lock is on, they show neither amounts
+nor when the last import was. These notifications do not pass through any server.</p>
 <p>The processing on the iPhone serves to provide Aresium's functions (Art. 6(1)(b) GDPR); storing the data on the
 iPhone is strictly necessary for this (§ 25(2) no. 2 TDDDG).</p>
 <p>The data is deleted with "Delete Aresium data on this iPhone" in the app's settings, with "Forgot the code?" while
-the app is locked, and when the app is removed from the iPhone. For the widgets, the latest month's spending (in total,
-day by day and per category) and the date of the newest transaction are kept in a storage area of Aresium's own on
+the app is locked, and when the app is removed from the iPhone. For the widgets, the spending of the newest month in the
+imported transactions (in total, as a running total day by day and per spending category, with each category's name,
+including names given in the app, its symbol and colour) and the date of the newest transaction are kept in a storage area of Aresium's own on
 the iPhone, which no other app uses; they are deleted together with the other data, and while the lock is on, none are
 kept there.</p>
 <p>With "Export", the data can be saved or shared as a file and restored from such an export. Device backups, such as
@@ -93,8 +99,12 @@ recognisable headings, so that a row of payments cannot pass as headings, and th
 text that looks like an IBAN, an account number, an email address, a date, an amount or a long number, in the
 format and in the bank's name. These checks cannot recognise a person's name that is typed as the bank's name or
 contained in a column heading. The account server discards the app's version and language, stores the bank's name and
-the format, and forwards them to the controller by email up to a daily limit. If a send fails, the app keeps it on the
-iPhone and tries again later by itself; it is deleted with Aresium's data as described above. The IP address is
+the format, and forwards them to the controller by email up to a daily limit. If a send does not get through because there is no
+connection, the account server's limit for the IP address has been reached or the account server answers with an
+error, the app keeps it on the iPhone and sends it again
+by itself when Aresium is opened again; it gives up after three tries in all that ended in an error of the account
+server. A send that the account server refuses is not kept. What is kept is deleted with Aresium's data as described
+above. The IP address is
 processed as described in section 2 and is also used to limit the number of submissions. The legal basis is
 Art. 6(1)(f) GDPR; the legitimate interest lies in supporting further banks and bank formats and in protection against
 misuse. The information is kept until the bank or format has been added to Aresium, or a requested bank has been
@@ -113,6 +123,8 @@ device type (for example iPhone) and the language are sent along; the form shows
     user account, the emails described in the privacy policy of Ares Empire),</li>
   <li>IONOS SE, Montabaur, Germany: the controller's email mailbox.</li>
 </ul>
+<p>Resend keeps its own copy of each email it sends, with the content, the addresses and the delivery log, for 30 days
+under its published retention rules.</p>
 <p>Personal data is not passed on to any other third parties, sold or used for advertising.</p>
 
 <h2>8. Transfers to third countries</h2>
@@ -121,10 +133,11 @@ European Commission has adopted an adequacy decision (Art. 45 GDPR).</p>
 
 <h2>9. Storage period</h2>
 <p>Personal data is deleted as soon as it is no longer needed for its purpose and no statutory retention obligations
-apply. The periods for the individual processing operations are stated in sections 2 to 6.</p>
-<p>To restore the services after errors or outages, their data is backed up daily. Backups are kept for 7 days on
-the server and, encrypted, for at most about 6 months on a computer of the controller. Deleted data is removed from the
-backups at the latest when these periods end. The legal basis is Art. 6(1)(f) GDPR; the legitimate interest is the
+apply. The periods for the individual processing operations are stated in sections 2 to 7.</p>
+<p>To restore the services after errors or outages, their data is backed up every night. The server keeps the 7
+newest backups. A computer of the controller keeps them encrypted: the 7 newest, and the newest of each of the 4 most
+recent weeks and of each of the 6 most recent months. Deleted data leaves the backups when the last backup that still
+contains it is deleted: on the server after about 7 days, on the controller's computer after about 6 months. The legal basis is Art. 6(1)(f) GDPR; the legitimate interest is the
 security and availability of the services.</p>
 
 <h2>10. Your rights</h2>

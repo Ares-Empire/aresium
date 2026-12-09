@@ -32,11 +32,12 @@ enthält. Es ist technisch erforderlich, um angemeldet zu bleiben, gilt 30 Tage 
 Rechtsgrundlage sind § 25 Abs. 2 Nr. 2 TDDDG und Art. 6 Abs. 1 lit. b DSGVO. Weitere Cookies sowie Analyse- oder
 Tracking-Dienste werden nicht eingesetzt.</p>
 <p>Wird auf aresium.de eine helle oder dunkle Darstellung, die Sprache oder eine Anzeige-Einstellung gewählt, wird
-diese Wahl im lokalen Speicher des Browsers (localStorage) gespeichert, damit der nächste Besuch mit ihr öffnet. Sie
-wird nicht übertragen und lässt sich mit den Website-Daten des Browsers löschen. Rechtsgrundlage ist § 25 Abs. 2
-Nr. 2 TDDDG.</p>
+diese Wahl im lokalen Speicher des Browsers (localStorage) gespeichert, damit der nächste Besuch mit ihr öffnet; sie
+lässt sich mit den Website-Daten des Browsers löschen. Außerhalb des Dashboards hinter der Anmeldung bleiben diese
+Einstellungen im Browser; die Sprache, die das Kontaktformular mit einer Nachricht sendet, ist die Sprache seiner Seite
+(Abschnitt 4). Rechtsgrundlage ist § 25 Abs. 2 Nr. 2 TDDDG.</p>
 <p>Zugang zum Dashboard hinter der Anmeldung hat nur der Verantwortliche; es enthält dessen eigene Daten. Dort wird die
-gewählte Sprache zusätzlich mit den Anfragen des Dashboards übermittelt, zwei Anzeige-Einstellungen werden auf dem
+gewählte Sprache mit den Anfragen des Dashboards übermittelt, zwei Anzeige-Einstellungen werden auf dem
 Server gespeichert, und der lokale Speicher kann nach der Abmeldung Namen aus den eigenen Zahlungen des
 Verantwortlichen enthalten.</p>
 
@@ -50,16 +51,18 @@ Antwortadresse und bei einer Anfrage nach der App für den Versand des Links zur
 wird die Zahl der Nachrichten je Absender begrenzt (Abschnitt 2). Bei einer Kontaktaufnahme per E-Mail werden die
 übermittelten Daten entsprechend verarbeitet.</p>
 <p>Zweck ist die Bearbeitung und Beantwortung der Anfrage. Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO; betrifft
-die Anfrage ein Benutzerkonto oder die Nutzung der Dienste, Art. 6 Abs. 1 lit. b DSGVO. Die Nachrichten werden
-12 Monate nach Abschluss der Anfrage gelöscht: auf dem Kontoserver automatisch, im Postfach des Verantwortlichen von
-Hand.</p>
+die Anfrage ein Benutzerkonto oder die Nutzung der Dienste, Art. 6 Abs. 1 lit. b DSGVO. Eine Nachricht bleibt auf dem
+Kontoserver, bis der Verantwortliche die Anfrage als erledigt markiert; 12 Monate nach diesem Datum löscht der
+Kontoserver sie automatisch. Die Kopie im Postfach des Verantwortlichen wird 12 Monate nach Erledigung der Anfrage von
+Hand gelöscht. Die Kopie der weitergeleiteten E-Mail bei Resend beschreibt Abschnitt 7.</p>
 
 <h2>5. Anmeldung auf aresium.de</h2>
 <p>Die Demo, das Kontaktformular und die iPhone-App können ohne Benutzerkonto genutzt werden. Die Anmeldung auf
 aresium.de verwendet das Benutzerkonto von Ares Empire: Bei der Anmeldung werden E-Mail-Adresse und Passwort an den
 Kontoserver übermittelt, der sie und den Zugang zu Aresium prüft; wer auf www.ares-empire.de angemeldet ist, wird
-stattdessen mit dem Anmelde-Token übergeben. Während der Anmeldung lässt die Website das Anmelde-Token und den Zugang
-höchstens einmal pro Minute vom Kontoserver erneut bestätigen, zusammen mit der IP-Adresse des Geräts. Das
+stattdessen mit dem Anmelde-Token übergeben. Solange die Website nach der Anmeldung genutzt wird, lässt sie das
+Anmelde-Token und den Zugang vom Kontoserver erneut bestätigen, sobald die letzte Bestätigung älter als eine Minute
+ist, und schickt dabei die IP-Adresse des Geräts mit. Das
 Benutzerkonto selbst (Registrierung, Freigabe,
 E-Mails, Hinweise auf Anmeldungen von neuen Geräten, Löschung) beschreibt die Datenschutzerklärung von Ares Empire
 (<a href="https://www.ares-empire.de/datenschutz">www.ares-empire.de/datenschutz</a>). Rechtsgrundlage ist Art. 6
@@ -75,19 +78,24 @@ enthaltenen Liste bekannter Geschäfte und anhand von Korrekturen in der App.
 Diese Daten werden weder an die Server von Ares Empire noch an Dritte übermittelt; der Verantwortliche hat keinen
 Zugriff darauf.</p>
 <p>Belege (Kassenbons) können mit der Kamera aufgenommen oder aus der Fotomediathek ausgewählt werden. Das Foto wird
-auf dem iPhone mit der Text- und QR-Code-Erkennung von iOS gelesen und danach verworfen; gespeichert werden nur der
-gelesene Text sowie Geschäft, Datum, Uhrzeit, Betrag, Währung, Zahlungsart und Kategorie, ebenfalls ausschließlich auf
-dem iPhone, wo ein Beleg mit der passenden Buchung verknüpft wird. Auch diese Daten werden weder an die Server von
+auf dem iPhone mit der Text- und QR-Code-Erkennung von iOS gelesen und danach verworfen. Gespeichert werden, ebenfalls
+ausschließlich auf dem iPhone, der gelesene Text, die daraus gelesenen oder in der App eingegebenen und korrigierten
+Angaben (etwa Geschäft, Datum, Uhrzeit, Betrag, Währung, Zahlungsart und Kategorie) sowie, zu welcher Buchung der
+Beleg gehört (und welche Buchungen ausgeschlossen wurden). Auch diese Daten werden weder an die Server von
 Ares Empire noch an Dritte übermittelt.</p>
-<p>Sind Mitteilungen in den Einstellungen der App eingeschaltet, legt Aresium Erinnerungen an den Import und einen
-Rückblick auf jeden Monat als Mitteilungen auf dem iPhone selbst an; ein Rückblick nennt Ausgaben und Einnahmen des
-Monats und die Kategorie mit den meisten Ausgaben, bei eingeschalteter Sperre werden keine Beträge angezeigt. Diese
-Mitteilungen laufen über keinen Server.</p>
+<p>Aresium speichert auf dem iPhone das Datum des letzten Imports, insgesamt und je Konto, auch bei ausgeschalteten
+Mitteilungen. Sind Mitteilungen in den Einstellungen der App eingeschaltet, legt Aresium Mitteilungen auf dem iPhone
+selbst an: Erinnerungen an den Import, die nennen, wie viele Tage der letzte Import zurückliegt, und einen Rückblick
+auf jeden Monat, der Ausgaben und Einnahmen des Monats und die Kategorie mit den meisten Ausgaben nennt. Bei
+eingeschalteter Sperre zeigen sie weder Beträge noch, wann der letzte Import war. Diese Mitteilungen laufen über
+keinen Server.</p>
 <p>Die Verarbeitung auf dem iPhone dient der Bereitstellung der Funktionen von Aresium (Art. 6 Abs. 1 lit. b DSGVO);
 die Speicherung auf dem iPhone ist hierfür unbedingt erforderlich (§ 25 Abs. 2 Nr. 2 TDDDG).</p>
 <p>Gelöscht werden die Daten über „Aresium-Daten auf diesem iPhone löschen“ in den Einstellungen
 der App, über „Code vergessen?“ bei gesperrter App und mit dem Entfernen der App vom iPhone. Für die Widgets werden die
-Ausgaben des letzten Monats (insgesamt, Tag für Tag und je Kategorie) und das Datum der neuesten Buchung in einem
+Ausgaben des neuesten Monats in den importierten Buchungen (insgesamt, als laufende Summe Tag für Tag und je
+Ausgabenkategorie, mit Name, Symbol und Farbe der Kategorie, auch selbst vergebenen Namen) und das Datum der neuesten
+Buchung in einem
 eigenen Speicherbereich von Aresium auf dem iPhone abgelegt, den keine andere App nutzt; sie werden mit den übrigen
 Daten gelöscht, und bei eingeschalteter Sperre wird dort nichts davon abgelegt.</p>
 <p>Über „Exportieren“ lassen sich die Daten als Datei sichern oder weitergeben und aus einem solchen Export
@@ -107,9 +115,12 @@ angenommen, wenn seine Datums- und Betragsspalten erkennbare Überschriften trag
 E-Mail-Adresse, ein Datum, ein Betrag oder eine lange Zahl aussieht, im Format und im Namen der Bank. Den Namen einer
 Person, der als Name der Bank eingegeben wird oder in einer Spaltenüberschrift steht, können diese Prüfungen nicht
 erkennen. Der Kontoserver verwirft Version und Sprache der App, speichert den Namen der Bank und das Format und leitet
-sie bis zu einer täglichen Höchstzahl per E-Mail an den Verantwortlichen weiter. Schlägt das Senden fehl, behält die
-App die Angaben auf dem iPhone und versucht es später von selbst erneut; sie werden mit den Daten von Aresium wie oben
-beschrieben gelöscht. Die IP-Adresse wird wie in Abschnitt 2 beschrieben verarbeitet und dient zusätzlich der
+sie bis zu einer täglichen Höchstzahl per E-Mail an den Verantwortlichen weiter. Kommt das Senden nicht durch, weil keine
+Verbindung besteht, die Höchstzahl des Kontoservers für die IP-Adresse erreicht ist oder der Kontoserver mit einem
+Fehler antwortet, behält die App die Angaben auf
+dem iPhone und sendet sie von selbst erneut, wenn Aresium wieder geöffnet wird; nach insgesamt drei Versuchen, die mit
+einem Fehler des Kontoservers endeten, gibt sie auf. Was der Kontoserver zurückweist, wird nicht aufbewahrt.
+Aufbewahrte Angaben werden mit den Daten von Aresium wie oben beschrieben gelöscht. Die IP-Adresse wird wie in Abschnitt 2 beschrieben verarbeitet und dient zusätzlich der
 Begrenzung der Zahl der Übermittlungen. Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO; das berechtigte Interesse liegt
 in der Unterstützung weiterer Banken und Bankformate und im Schutz vor Missbrauch. Die Angaben werden aufbewahrt, bis
 die Bank oder das Format in Aresium aufgenommen ist oder gegen eine angefragte Bank entschieden wurde, höchstens
@@ -128,6 +139,8 @@ Gerätetyp (etwa iPhone) und die Sprache werden mitgeschickt; das Formular zeigt
     für das Benutzerkonto die in der Datenschutzerklärung von Ares Empire beschriebenen E-Mails),</li>
   <li>IONOS SE, Montabaur: E-Mail-Postfach des Verantwortlichen.</li>
 </ul>
+<p>Resend bewahrt nach seinen veröffentlichten Aufbewahrungsregeln eine eigene Kopie jeder versendeten E-Mail mit
+Inhalt, Adressen und Zustellprotokoll 30 Tage auf.</p>
 <p>Eine Weitergabe an sonstige Dritte, ein Verkauf oder eine Nutzung zu Werbezwecken finden nicht statt.</p>
 
 <h2>8. Übermittlung in Drittländer</h2>
@@ -137,11 +150,12 @@ Angemessenheitsbeschluss der Europäischen Kommission besteht (Art. 45 DSGVO).</
 <h2>9. Speicherdauer</h2>
 <p>Personenbezogene Daten werden gelöscht, sobald sie für den jeweiligen Zweck nicht mehr erforderlich sind und keine
 gesetzlichen Aufbewahrungspflichten entgegenstehen. Die Fristen der einzelnen Verarbeitungen sind in den Abschnitten 2
-bis 6 genannt.</p>
-<p>Zur Wiederherstellung nach Fehlern oder Ausfällen werden die Daten der Dienste täglich gesichert. Die Sicherungen
-werden 7 Tage auf dem Server und verschlüsselt höchstens etwa 6 Monate auf einem Rechner des Verantwortlichen
-aufbewahrt.
-Gelöschte Daten sind spätestens nach Ablauf dieser Fristen auch aus den Sicherungen entfernt. Rechtsgrundlage ist
+bis 7 genannt.</p>
+<p>Zur Wiederherstellung nach Fehlern oder Ausfällen werden die Daten der Dienste jede Nacht gesichert. Der Server
+behält die 7 neuesten Sicherungen. Ein Rechner des Verantwortlichen bewahrt sie verschlüsselt auf: die 7 neuesten
+sowie die neueste aus jeder der letzten 4 Wochen und aus jedem der letzten 6 Monate. Gelöschte Daten verschwinden aus
+den Sicherungen, wenn die letzte Sicherung gelöscht wird, die sie noch enthält: auf dem Server nach etwa 7 Tagen, auf
+dem Rechner des Verantwortlichen nach etwa 6 Monaten. Rechtsgrundlage ist
 Art. 6 Abs. 1 lit. f DSGVO; das berechtigte Interesse ist die Sicherheit und Verfügbarkeit der Dienste.</p>
 
 <h2>10. Ihre Rechte</h2>

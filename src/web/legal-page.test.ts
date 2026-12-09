@@ -112,7 +112,7 @@ test("the privacy policies say what happens, not more (review of 2026-12-09)", (
     "privacy.html": {
       gone: [/shared by the Ares apps/, /names or account numbers/, /stored in log files/, /Resend, Inc\./, /at most 6 months/],
       present: ["which no other app uses", "keeps no log of the requests", "cannot recognise a person's name",
-        "discards the app's version and language", "tries again later by itself", "a name is required",
+        "discards the app's version and language", "sends it again", "a name is required",
         "QR code recognition", "notifications do not pass through any server", "up to a daily limit",
         "Resend (Plus Five Five, Inc.), USA"],
     },
@@ -125,7 +125,54 @@ test("the privacy policies say what happens, not more (review of 2026-12-09)", (
     },
   };
   for (const [file, { gone, present }] of Object.entries(checks)) {
-    const body = text(file);
+    const body = text(file).replace(/\s+/g, " ");
+    for (const claim of gone) assert.doesNotMatch(body, claim, file);
+    for (const fact of present) assert.ok(body.includes(fact), `${file}: ${fact}`);
+  }
+});
+
+test("the privacy policies say what happens, not more (fix check of 2026-12-09)", () => {
+  // The same in both languages. Sources: ares-empire accounts/pb_hooks/lib/support-sends.js (contact records go 12
+  // months after `handled`) and docs/BACKUP.md (rotation); empire-auth.ts (60-second cache); empire-ios
+  // MessagePlan.swift, Receipts.swift, WidgetSnapshot.swift, BankOutbox.swift; resend.com/security/gdpr (30 days).
+  const checks: Record<string, { gone: RegExp[]; present: string[] }> = {
+    "privacy.html": {
+      gone: [/at the latest when these periods end/, /at most about/, /at most once a minute/, /It is not transmitted/,
+        /latest month's spending/, /only the recognised text and the shop/, /tries again later/,
+        /deleted 12 months after the enquiry has been closed/],
+      present: ["stays on the account server until the controller marks the enquiry as dealt with",
+        "deletes it automatically 12 months after that date", "mailbox is deleted by hand",
+        "Resend keeps its own copy of each email it sends", "for 30 days", "sections 2 to 7",
+        "The server keeps the 7 newest backups", "the newest of each of the 4 most recent weeks and of each of the 6 most recent months",
+        "on the server after about 7 days, on the controller's computer after about 6 months",
+        "whenever the last confirmation is more than a minute old",
+        "Outside the dashboard behind the login, these choices stay in the browser",
+        "such as the shop, date, time, amount, currency, payment method and category", "which ones were ruled out",
+        "the date of the last import, overall and for each account, also while messages are switched off",
+        "how many days ago the last import was", "neither amounts nor when the last import was",
+        "the newest month in the imported transactions", "including names given in the app",
+        "gives up after three tries in all", "A send that the account server refuses is not kept"],
+    },
+    "datenschutz.html": {
+      gone: [/spätestens nach Ablauf dieser Fristen/, /höchstens etwa/, /höchstens einmal pro Minute/,
+        /Sie wird nicht übertragen/, /Ausgaben des letzten Monats/, /nur der gelesene Text sowie/, /versucht es später/,
+        /12 Monate nach Abschluss der Anfrage gelöscht/],
+      present: ["bleibt auf dem Kontoserver, bis der Verantwortliche die Anfrage als erledigt markiert",
+        "12 Monate nach diesem Datum löscht der Kontoserver sie automatisch", "von Hand gelöscht",
+        "eine eigene Kopie jeder versendeten E-Mail", "30 Tage", "Abschnitten 2 bis 7",
+        "Der Server behält die 7 neuesten Sicherungen", "die neueste aus jeder der letzten 4 Wochen und aus jedem der letzten 6 Monate",
+        "auf dem Server nach etwa 7 Tagen, auf dem Rechner des Verantwortlichen nach etwa 6 Monaten",
+        "sobald die letzte Bestätigung älter als eine Minute ist",
+        "Außerhalb des Dashboards hinter der Anmeldung bleiben diese Einstellungen im Browser",
+        "etwa Geschäft, Datum, Uhrzeit, Betrag, Währung, Zahlungsart und Kategorie", "welche Buchungen ausgeschlossen wurden",
+        "das Datum des letzten Imports, insgesamt und je Konto, auch bei ausgeschalteten Mitteilungen",
+        "wie viele Tage der letzte Import zurückliegt", "weder Beträge noch, wann der letzte Import war",
+        "des neuesten Monats in den importierten Buchungen", "auch selbst vergebenen Namen",
+        "nach insgesamt drei Versuchen", "Was der Kontoserver zurückweist, wird nicht aufbewahrt"],
+    },
+  };
+  for (const [file, { gone, present }] of Object.entries(checks)) {
+    const body = text(file).replace(/\s+/g, " ");
     for (const claim of gone) assert.doesNotMatch(body, claim, file);
     for (const fact of present) assert.ok(body.includes(fact), `${file}: ${fact}`);
   }
