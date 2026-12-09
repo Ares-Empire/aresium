@@ -25,7 +25,7 @@ native iPhone app that keeps your data on the iPhone.
   once for all its payments, and money paid back linked to its expense so only your share counts.
 - **Keeps it private.** On the iPhone everything stays on the device: no account, no server, an optional Face ID lock,
   and export and restore as one file.
-- **Details.** Receipts from a photo, widgets, light, dark and a red mode, English and German.
+- **Details.** Receipts from a photo, widgets, light and dark, English and German.
 
 ## Screenshots
 
@@ -33,7 +33,6 @@ native iPhone app that keeps your data on the iPhone.
   <tr>
     <td><img src="docs/images/app-overview-dark.png" alt="Three months of spending by category"></td>
     <td><img src="docs/images/app-overview-light.png" alt="The same overview in light mode"></td>
-    <td><img src="docs/images/app-red.png" alt="Red mode"></td>
     <td><img src="docs/images/app-income-dark.png" alt="Where the money came from"></td>
     <td><img src="docs/images/app-payment-light.png" alt="One payment with its category"></td>
   </tr>
