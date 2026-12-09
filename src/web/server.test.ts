@@ -776,9 +776,10 @@ test("the front page shows one screenshot at a time, each in a phone frame with 
   assert.match(body, /<button class="arrow next" type="button" aria-label="Next screenshot"/);
   assert.match(body, /prefers-reduced-motion/, "motion follows the visitor's setting");
   assert.doesNotMatch(body, /Personal finance, understood/, "the owner took the tagline out (2026-12-09)");
-  // Self-contained: the inline style and script, the mark as a data: picture and the files in /site/.
+  assert.doesNotMatch(body, /class="mark"|data:image\/png/, "the owner took the bust out (2026-12-09)");
+  // Self-contained: the inline style and script and the files in /site/.
   assert.doesNotMatch(body, /<script[^>]*\bsrc=|<link\b|@import|url\(/);
-  for (const [, src] of body.matchAll(/\bsrc="([^"]*)"/g)) assert.match(src, /^(\/site\/|data:image\/png;base64,)/, src);
+  for (const [, src] of body.matchAll(/\bsrc="([^"]*)"/g)) assert.match(src, /^\/site\//, src);
 });
 
 test("the contact form answers only GET and HEAD; anything else stays behind the login", async (t) => {

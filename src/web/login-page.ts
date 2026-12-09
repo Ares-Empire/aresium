@@ -173,7 +173,6 @@ ${error ? `<meta name="robots" content="noindex, follow" />\n` : ""}<style>
   }
   .top { display: grid; grid-template-columns: minmax(0, 1fr); gap: 40px; }
   .hero { text-align: center; max-width: 480px; margin: 0 auto; }
-  .mark { width: 72px; height: 72px; object-fit: contain; display: block; margin: 0 auto 14px; }
   h1 { margin: 0 0 10px; font-size: 34px; line-height: 1.15; font-weight: 700; letter-spacing: -0.02em; }
   .intro { margin: 0 0 26px; font-size: 16px; color: var(--soft); }
   .cta { display: flex; justify-content: center; }
@@ -268,7 +267,6 @@ ${error ? `<meta name="robots" content="noindex, follow" />\n` : ""}<style>
     main { padding: 64px 40px 32px; }
     .top { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 48px; }
     .hero { text-align: left; margin: 0; max-width: 440px; justify-self: center; }
-    .mark { margin: 0 0 16px; width: 76px; height: 76px; }
     h1 { font-size: 44px; }
     .intro { font-size: 17px; }
     .cta { justify-content: flex-start; }
@@ -299,7 +297,6 @@ ${error ? `<meta name="robots" content="noindex, follow" />\n` : ""}<style>
   <main>
     <div class="top">
       <header class="hero">
-        <img class="mark" src="${MARK}" alt="" />
         <h1>Aresium</h1>
         <p class="intro">Import the files your bank already gives you and see where the money goes, month by month.
           Your payments never leave your iPhone.</p>
