@@ -1,0 +1,7 @@
+# aresium.de: the app's page, the demo, the contact form and the legal pages are public; the dashboard and the API
+# need a login.
+User-agent: *
+Allow: /
+Disallow: /api/
+
+Sitemap: https://aresium.de/sitemap.xml

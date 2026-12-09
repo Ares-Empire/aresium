@@ -92,12 +92,18 @@ auth.ares-empire.de; see ares-empire `docs/ACCOUNTS.md`).
   on every request, never cached; an unreadable owner file makes these four pages a 500. Every footer links them
   through `LEGAL` in `src/web/links.ts` (the demo's `LegalLinks` in `web/public/app/panels.jsx` by path). A change to
   what Aresium does with data changes these texts in both languages.
-- `/login` without a session is the app's page (`welcomePage`): the badge or request button, the demo, the four store
+- `/` and `/login` without a session are the app's page (`welcomePage`; canonical address `https://aresium.de/`): the
+  badge or request button, the demo, the four store
   screenshots with made-up data from `web/public/site/`, three short points. The screenshots stand one at a time in a
   phone frame, in a row that scrolls sideways and snaps (swipe on touch); a small inline script adds the arrows, dots
   and arrow keys. Behind it a still grid whose squares light up around a mouse pointer (one canvas, drawn only while
   the light changes; never on touch screens or with reduced motion). Search engines may show it, unless it carries a
-  refusal.
+  refusal. For them it also carries the app's icon, a schema.org `MobileApplication` block (finance, iOS, free, the store
+  link, the screenshots), and the site has `robots.txt` (all but `/api/`) and `sitemap.xml` (`/` and `/demo`); the
+  site is registered in Google Search Console with the file `web/public/google8ed226c085ccbdc9.html` (keep it).
+  Under the intro, the local promise has its own line with a lock (owner, 2026-12-09): payments stay on the iPhone, no
+  bank login, no account, no Aresium server. It must stay true; the privacy policy names the exceptions the user
+  starts (Export, device backups, the optional bank-format and contact messages).
   Type and colour (owner, 2026-12-09): no bust; the name "Aresium" in Roman capitals (Marcellus), all other text in
   the Empire's Space Grotesk, both from `/fonts/` (same host, preloaded, OFL texts there). One calm red: `--red`
   #b3263b for the flat button and fills, `--red-ink` #e8707f for links, focus rings and the active dot, `--glow`
@@ -105,7 +111,9 @@ auth.ares-empire.de; see ares-empire `docs/ACCOUNTS.md`).
   the button (the bright pink-red looked cheap). The grid script reads `--glow`, so the colour lives in one place.
 - Contact, legal and login pages use `noindex, follow`. The public demo is available to search engines.
 - `src/web/server.ts` — `POST /login`, `/logout`, `POST /sso` (the hub hands over the token,
-  so coming from the hub needs no second login), and the gate: pages need the cookie, except the login pages, the
-  demo and its public files, `/app`, the contact form and the four legal pages, which are answered before it; `/api/*`
+  so coming from the hub needs no second login), and the gate: pages need the cookie, except the login pages, `/`
+  without a session cookie, the demo and its public files, `/app`, `/favicon.ico`, `robots.txt`, `sitemap.xml`, the
+  contact form and the four legal pages, which are answered before it; a public address that names no file answers
+  404; `/api/*`
   also accepts `Authorization: Bearer <token>` (iPhone app).
 - If the accounts server is down, nobody gets in (deny, never open).
