@@ -1816,6 +1816,98 @@ test(
   });
 
 test(
+  "shop renames, category switches and import rules see a descriptor's siblings through an old plain payment, "
+  + "as the page does",
+  async (t) => {
+    t.mock.method(globalThis, "fetch", async () => authResponse(200));
+    const target = {
+      ...fictionalCategory,
+      id: "fictional-tools",
+      name: "Fictional Tools"
+    };
+    // Made-up shop: an old payment under its plain name, then two card descriptors of its products.
+    const shopRows = () => [
+      {
+        ...fictionalPayment("plain", "2026-01-01", -4),
+        counterparty: "FIKTIVA"
+      },
+      {
+        ...fictionalPayment("cloud", "2026-02-01", -9),
+        counterparty: "FIKTIVA* CLOUD"
+      },
+      {
+        ...fictionalPayment("storage", "2026-03-01", -2),
+        counterparty: "FIKTIVA* STORAGE"
+      }
+    ];
+    const post = (path: string, body: object) => request(path, languageHeaders("en"), jsonBody(body));
+    const data = async () => JSON.parse((await request("/api/data", languageHeaders("en"))).body);
+
+    await t.test("a shop rename replaces a sibling's stored name", async (st) => {
+      const state = fakeLedger(st, shopRows(), [fictionalCategory, target]);
+      state.settings = {
+        names: {
+          "fiktiva* storage": "Old Alias"
+        }
+      };
+      assert.deepEqual([...new Set((await data()).transactions.map((p: { nameKey: string }) => p.nameKey))],
+        ["own:old alias"]);
+      assert.equal((await post("/api/names", {
+        ids: ["cloud"],
+        name: "Fictional Cloud",
+        scope: "shop"
+      })).status, 200);
+      assert.deepEqual({ ...state.settings.names }, {
+        "fiktiva* cloud": "Fictional Cloud"
+      });
+      assert.deepEqual((await data()).transactions.map((p: { place: string }) => p.place),
+        ["Fictional Cloud", "Fictional Cloud", "Fictional Cloud"]);
+    });
+
+    await t.test("a category switch updates a sibling's learned choice", async (st) => {
+      const state = fakeLedger(st, shopRows(), [fictionalCategory, target]);
+      state.settings = {
+        learned: {
+          "fiktiva* storage": {
+            spend: fictionalCategory.id
+          }
+        }
+      };
+      assert.equal((await post("/api/transactions", {
+        ids: ["cloud"],
+        categories: [target.name],
+        mode: "switch"
+      })).status, 200);
+      assert.deepEqual(JSON.parse(JSON.stringify(state.settings.learned)), {
+        "fiktiva* storage": {
+          spend: target.id
+        },
+        "fiktiva* cloud": {
+          spend: target.id
+        }
+      });
+    });
+
+    await t.test("a new import takes a sibling's learned choice", async (st) => {
+      const rows = shopRows().map((row) => ({
+        ...row,
+        categorySource: "rule"
+      }));
+      const state = fakeLedger(st, rows, [fictionalCategory, target]);
+      state.settings = {
+        learned: {
+          "fiktiva* cloud": {
+            spend: target.id
+          }
+        }
+      };
+      const { applyRememberedForImports } = await import("../data/web-ledger.js");
+      await applyRememberedForImports(["storage"]);
+      assert.deepEqual(rows.map((p) => p.categoryId), [fictionalCategory.id, fictionalCategory.id, target.id]);
+    });
+  });
+
+test(
   "remembered category rules apply only to fresh eligible imports, "
   + "including shop aliases; manual choices and transfers stay",
   async (t) => {
