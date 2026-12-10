@@ -16,10 +16,10 @@ Ares Empire und das Benutzerkonto von Ares Empire beschreibt die Datenschutzerkl
 Anfrage an die Website oder aus der App zu beantworten, werden die IP-Adresse des anfragenden Geräts, Datum und Uhrzeit,
 die aufgerufene Adresse (URL) und der Statuscode der Antwort verarbeitet.</p>
 <p>Die Website führt kein Protokoll der von ihr beantworteten Anfragen. Aufgezeichnet werden nur Fehler, von der Website
-und von dem ihr vorgeschalteten Webserver; ein solcher Eintrag kann die genannten Daten enthalten und wird nach
+und von dem Webserver, der der Website und dem Kontoserver vorgeschaltet ist; ein solcher Eintrag kann die genannten Daten enthalten und wird nach
 14 Tagen gelöscht. Das Anfrageprotokoll des Kontoservers enthält Datum und Uhrzeit, die aufgerufene Adresse, den
 Statuscode, die Browser-Kennung (User-Agent) und die zuvor besuchte Seite (Referrer), aber nicht die IP-Adresse (seit
-dem 7. Dezember 2026), und wird nach 5 Tagen gelöscht. Zur Begrenzung von Anmeldeversuchen, Nachrichten und
+dem 7. Dezember 2026), und wird nach 5 Tagen gelöscht (Kopien in den Sicherungen: Abschnitt 9). Zur Begrenzung von Anmeldeversuchen, Nachrichten und
 Übermittlungen verwendet der Kontoserver die IP-Adresse nur in seinem Arbeitsspeicher. Die Demo (aresium.de/demo) zeigt
 erfundene Beispieldaten; was in ihr eingegeben wird, erreicht den Server nicht.</p>
 <p>Zweck der Verarbeitung ist die Bereitstellung der Website und der Dienste, die Sicherheit der Systeme, die
@@ -157,7 +157,10 @@ bis 7 genannt.</p>
 behält die 7 neuesten Sicherungen. Ein Rechner des Verantwortlichen bewahrt sie verschlüsselt auf: die 7 neuesten
 sowie die neueste aus jeder der letzten 4 Wochen und aus jedem der letzten 6 Monate. Gelöschte Daten verschwinden aus
 den Sicherungen, wenn die letzte Sicherung gelöscht wird, die sie noch enthält: auf dem Server nach etwa 7 Tagen, auf
-dem Rechner des Verantwortlichen nach etwa 6 Monaten. Rechtsgrundlage ist
+dem Rechner des Verantwortlichen nach etwa 6 Monaten. Die Sicherungen enthalten auch das Anfrageprotokoll des
+Kontoservers (Abschnitt 2). Sicherungen von vor dem 7. Dezember 2026 können daher noch IP-Adressen enthalten, die das
+Protokoll in den Tagen vor der jeweiligen Sicherung festgehalten hat; die letzte dieser Sicherungen wird nach etwa
+6 Monaten gelöscht. Rechtsgrundlage ist
 Art. 6 Abs. 1 lit. f DSGVO; das berechtigte Interesse ist die Sicherheit und Verfügbarkeit der Dienste.</p>
 
 <h2>10. Ihre Rechte</h2>

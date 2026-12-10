@@ -16,9 +16,9 @@ described below, run on a server operated by netcup GmbH, Karlsruhe, in Germany.
 from the app, the IP address of the requesting device, the date and time, the address requested (URL) and the status
 code of the response are processed.</p>
 <p>The website keeps no log of the requests it answers. Only errors are recorded, by the website and by the web server
-in front of it; such an entry can contain the data above and is deleted after 14 days. The account server's request
+in front of the website and the account server; such an entry can contain the data above and is deleted after 14 days. The account server's request
 log contains the date and time, the address requested, the status code, the browser identification (user agent) and
-the previously visited page (referrer), but not the IP address (since 7 December 2026), and is deleted after 5 days.
+the previously visited page (referrer), but not the IP address (since 7 December 2026), and is deleted after 5 days (copies in the backups: section 9).
 To limit login attempts, messages and submissions, the account server uses the IP address only in its memory. The
 demo (aresium.de/demo) shows made-up sample data; nothing entered in it reaches the server.</p>
 <p>The purposes are providing the website and the services, the security of the systems, error analysis and the
@@ -138,8 +138,10 @@ apply. The periods for the individual processing operations are stated in sectio
 <p>To restore the services after errors or outages, their data is backed up every night. The server keeps the 7
 newest backups. A computer of the controller keeps them encrypted: the 7 newest, and the newest of each of the 4 most
 recent weeks and of each of the 6 most recent months. Deleted data leaves the backups when the last backup that still
-contains it is deleted: on the server after about 7 days, on the controller's computer after about 6 months. The legal basis is Art. 6(1)(f) GDPR; the legitimate interest is the
-security and availability of the services.</p>
+contains it is deleted: on the server after about 7 days, on the controller's computer after about 6 months. The backups include the account
+server's request log (section 2). Backups made before 7 December 2026 can therefore still contain IP addresses that the
+log held in the days before each backup; the last of these backups is deleted after about 6 months. The legal basis is Art. 6(1)(f) GDPR; the
+legitimate interest is the security and availability of the services.</p>
 
 <h2>10. Your rights</h2>
 <p>You have the right to</p>
