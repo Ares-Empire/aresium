@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { buildDashboard, buildDashboardSource, type DashboardSourceInput, type SourcePayment, type SourceReceipt } from "./index.js";
+import { accountsTimeline } from "./accounts.js";
 
 const categories = [
   ["food", "Food"], ["own-transfers", "Transfers"], ["savings-investing", "Savings"], ["sale", "Sale"],
@@ -181,4 +182,113 @@ test("the Accounts chart reaches today and breaks across trailing and mid-month 
     assert.equal(accounts.absolutePoints.at(-1)?.asOf, "2026-04-20");
     assert.deepEqual(accounts.changePoints.map((point) => point.changeSinceStartCents), expected.map(() => 10000));
   }
+});
+
+test("breaks on an omitted account or before the first booking add no Accounts months or points", () => {
+  const input: DashboardSourceInput = {
+    today: "2026-01-31", categories, transactions: [p("first", "2026-01-10", 100)],
+    phoneLedger: {
+      accounts: [{ id: "bank" }, { id: "paypal" }],
+      importSpans: [], transferContext: [], excludedPaymentIds: ["omitted"],
+    },
+  };
+  const baseline = buildDashboard(buildDashboardSource(input)).accounts;
+  assert.deepEqual(Object.keys(baseline!.months), ["2026-01"]);
+  assert.deepEqual(baseline!.absolutePoints, [{ asOf: input.today, totalCents: null }]);
+  for (const [accountId, firstDay, lastDay, reason] of [
+    ["paypal", "2025-08-03", "2025-08-07", "leftOutBooking"],
+    ["bank", "2025-08-03", "2026-01-09", "deletedBooking"],
+    ["unrelated", "0206-01-03", "0206-01-07", "deletedBooking"],
+  ] as const) {
+    const source = buildDashboardSource({ ...input, phoneLedger: { ...input.phoneLedger!,
+      balanceBreaks: [{ accountId, firstDay, lastDay, reason }],
+    } });
+    assert.deepEqual(buildDashboard(source).accounts, baseline, firstDay);
+  }
+});
+
+test("an older break still blocks an admitted booking, with chart points clipped to projected history", () => {
+  const source = buildDashboardSource({
+    today: "2026-01-31", categories, transactions: [p("first", "2026-01-10", 100)],
+    phoneLedger: {
+      accounts: [{ id: "bank", typedBalance: { day: "2026-01-15", cents: 9000, currency: "EUR" } }],
+      importSpans: [], transferContext: [], excludedPaymentIds: [],
+      balanceBreaks: [{ accountId: "bank", firstDay: "0206-01-03", lastDay: "2026-01-12", reason: "deletedBooking" }],
+    },
+  });
+  const { months, absolutePoints } = buildDashboard(source).accounts!;
+  assert.deepEqual(Object.keys(months), ["2026-01"]);
+  assert.deepEqual(absolutePoints, [
+    { asOf: "2026-01-10", totalCents: null }, { asOf: "2026-01-12", totalCents: null },
+    { asOf: "2026-01-15", totalCents: 9000 }, { asOf: "2026-01-31", totalCents: 9000 },
+  ]);
+});
+
+test("impossible, reversed and future breaks leave the Accounts timeline and typed reconstruction intact", () => {
+  const input: DashboardSourceInput = {
+    today: "2026-03-05", categories, transactions: [p("first", "2026-03-04", -2.01)],
+    phoneLedger: {
+      accounts: [{ id: "bank", typedBalance: { day: "2026-03-01", cents: 800, currency: "EUR" } }],
+      importSpans: [], transferContext: [], excludedPaymentIds: [],
+    },
+  };
+  const baseline = buildDashboardSource(input);
+  assert.equal(baseline.accounts!.latest.totalCents, 599);
+  for (const [firstDay, lastDay] of [
+    ["2026-02-31", "2026-03-04"], ["2026-03-05", "2026-03-33"],
+    ["2026-03-03", "2026-03-02"], ["2026-03-06", "2026-03-08"],
+  ]) {
+    const source = buildDashboardSource({ ...input, phoneLedger: { ...input.phoneLedger!,
+      balanceBreaks: [{ accountId: "bank", firstDay, lastDay, reason: "deletedBooking" }],
+    } });
+    assert.deepEqual(source, baseline, `${firstDay} through ${lastDay}`);
+  }
+});
+
+test("a first Result month after the cutoff cannot extend the Accounts timeline", () => {
+  const today = "2026-01-31";
+  const timeline = accountsTimeline([p("future", "2026-02-01", 100)], {
+    accounts: [], importSpans: [], transferContext: [], excludedPaymentIds: [],
+  }, [{ key: "2026-02", label: "Feb 2026", short: "Feb", year: 2026, month: 1, days: 28, partial: false }], today);
+  assert.deepEqual(timeline.months, [{ key: "2026-01", asOf: today }]);
+});
+
+test("a reconciliation error empties Accounts while preserving the separately derived booking balances", () => {
+  const source = buildDashboardSource({
+    today: "2026-01-05", categories, transactions: [p("opening", "2026-01-02", 100), p("debit", "2026-01-04", -2)],
+    phoneLedger: {
+      accounts: [], importSpans: [], transferContext: [], excludedPaymentIds: [],
+      balanceObservations: [
+        { accountId: "bank", paymentId: "opening", day: "2026-01-02", cents: 10000 },
+        { accountId: "bank", paymentId: "debit", day: "2026-01-04", cents: 9700 },
+      ],
+    },
+  });
+  source.accounts!.months["2026-01"].bookedChangeCents++;
+  const dashboard = buildDashboard(source);
+  assert.deepEqual(dashboard.accounts, {
+    error: { code: "reconciliationMismatch", monthKey: "2026-01" },
+    latest: { asOf: "2026-01-05", knownCount: 0, accountCount: 0, totalCents: null, rows: [] },
+    months: {}, absolutePoints: [], changePoints: [], transfersByMonth: {},
+  });
+  assert.equal(source.openingBalance, null);
+  assert.deepEqual(Object.values(source.balanceByDay), [null, 100, null, 97, 97]);
+  assert.deepEqual(dashboard.byMonth["2026-01"].dayBalance, Object.values(source.balanceByDay));
+  assert.equal(dashboard.byMonth["2026-01"].endBalance, 97);
+  assert.deepEqual(dashboard.overview.balance, [97]);
+  assert.deepEqual(dashboard.balanceUncertainDays, [{ date: "2026-01-04", accountId: "bank" }]);
+});
+
+test("an empty ledger has one Accounts month ending today and no Result months", () => {
+  const today = "2026-01-05";
+  const dashboard = buildDashboard(buildDashboardSource({
+    today, categories, transactions: [],
+    phoneLedger: { accounts: [], importSpans: [], transferContext: [], excludedPaymentIds: [] },
+  }));
+  assert.deepEqual(dashboard.months, []);
+  const accounts = dashboard.accounts!;
+  assert.deepEqual(Object.keys(accounts.months), ["2026-01"]);
+  assert.deepEqual(accounts.latest, { asOf: today, knownCount: 0, accountCount: 0, totalCents: null, rows: [] });
+  assert.deepEqual(accounts.absolutePoints, [{ asOf: today, totalCents: null }]);
+  assert.deepEqual(accounts.changePoints, [{ asOf: today, changeSinceStartCents: 0 }]);
 });

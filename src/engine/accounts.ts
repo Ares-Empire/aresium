@@ -53,15 +53,16 @@ const dayAt = (number: number) => new Date(number * DAY_MS).toISOString().slice(
 const monthEnd = (month: Month) => `${month.key}-${String(month.days).padStart(2, "0")}`;
 const rowWithoutBalance = { balanceCents: null, source: null, sourceDay: null } as const;
 
-type AccountsTimeline = { months: { key: string; asOf: string }[]; evidenceDays: string[] };
+type AccountsTimeline = { months: { key: string; asOf: string }[]; evidenceDays: string[]; breaks: BalanceBreak[] };
 
 export function accountsTimeline(
   bookings: readonly SourcePayment[], ledger: PhoneLedger, dashboardMonths: readonly Month[], today: string,
 ): AccountsTimeline {
   const firstBooking = new Map<string, string>();
   for (const row of bookings) {
-    if (row.accountId && isEuro(row.currency) && !firstBooking.has(row.accountId)) {
-      firstBooking.set(row.accountId, bookingDay(row));
+    const day = bookingDay(row);
+    if (row.accountId && day <= today && isEuro(row.currency) && !firstBooking.has(row.accountId)) {
+      firstBooking.set(row.accountId, day);
     }
   }
   const typedDays = ledger.accounts.flatMap(({ id, typedBalance }) => {
@@ -71,20 +72,26 @@ export function accountsTimeline(
   });
   const breaks = (ledger.balanceBreaks ?? []).filter(({ firstDay, lastDay }) =>
     firstDay <= today && lastDay >= firstDay && parseDay(firstDay) && parseDay(lastDay));
-  const evidenceDays = [...typedDays, ...breaks.filter(({ accountId }) => firstBooking.has(accountId))
-    .flatMap(({ firstDay, lastDay }) => [firstDay, lastDay <= today ? lastDay : today])];
+  // An earlier break can stop a typed anchor from carrying forward. Only its visible portion belongs on the chart.
+  const breakDays = breaks.flatMap(({ accountId, firstDay, lastDay }) => {
+    const first = firstBooking.get(accountId);
+    if (!first || lastDay < first) return [];
+    return [firstDay >= first ? firstDay : first, lastDay <= today ? lastDay : today];
+  });
+  const evidenceDays = [...typedDays, ...breakDays];
   const firstResultDay = dashboardMonths.length ? `${dashboardMonths[0].key}-01` : today;
-  const first = [firstResultDay, ...breaks.map((gap) => gap.firstDay), ...typedDays].reduce((a, b) => a < b ? a : b);
+  const first = [firstResultDay, ...firstBooking.values(), ...typedDays].reduce((a, b) => a < b ? a : b, today);
   const { y, m } = parseDay(first)!;
+  const currentMonth = today.slice(0, 7);
   const months = [];
   for (let year = y, month = m; ; month++) {
     if (month > 12) { month = 1; year++; }
     const key = `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}`;
     const asOf = `${key}-${daysInMonth(year, month)}`;
     months.push({ key, asOf: asOf < today ? asOf : today });
-    if (key === today.slice(0, 7)) break;
+    if (key >= currentMonth) break;
   }
-  return { months, evidenceDays };
+  return { months, evidenceDays, breaks };
 }
 
 export function accountsError(asOf: string, error: AccountsProjectionError): AccountsProjection {
@@ -219,7 +226,7 @@ export function projectAccounts(
   const typed = new Map(ledger.accounts.map((account) => [account.id, account.typedBalance]));
   const balanceUncertainDays: BalanceUncertainDay[] = [];
   const histories = [...byAccount].sort(([a], [b]) => a.localeCompare(b)).map(([id, rows]) =>
-    accountHistory(id, rows, observations, (ledger.balanceBreaks ?? []).filter((gap) => gap.accountId === id),
+    accountHistory(id, rows, observations, timeline.breaks.filter((gap) => gap.accountId === id),
       typed.get(id), today, balanceUncertainDays));
   const balanceAt = (day: string) => {
     const values = histories.map((account) => account.closingAt(day));
