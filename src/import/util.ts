@@ -30,6 +30,13 @@ export function parseDateFlexible(input: string): Date {
   return isNaN(fallback.getTime()) ? new Date() : fallback;
 }
 
+// A currency code as the file writes it, trimmed and in capitals ("eur" → "EUR"); undefined when empty or not text.
+// The engine compares codes exactly ("EUR" counts in euros), so a lowercase spelling must not make a euro payment foreign.
+export function currencyCode(input: unknown): string | undefined {
+  const code = typeof input === "string" ? input.trim().toUpperCase() : "";
+  return code || undefined;
+}
+
 // Looks up the first present, non-empty column from a list of candidate names.
 export function pick(row: Record<string, string>, candidates: string[]): string | undefined {
   for (const c of candidates) if (row[c] !== undefined && row[c].trim() !== "") return row[c].trim();

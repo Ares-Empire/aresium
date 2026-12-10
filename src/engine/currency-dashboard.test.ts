@@ -15,20 +15,23 @@ const bankBookings = [
   ["2026-04-03", "GBP", -24, "Fictional Club"],
   ["2026-04-05", "EUR", 100, "Fictional Works"],
 ] as const;
-const camt = `<Document><BkToCstmrStmt><Stmt><Acct><Ccy>EUR</Ccy></Acct>
-  ${bankBookings.map(([date, currency, amount, name]) => `<Ntry>
+type Booking = readonly [date: string, currency: string, amount: number, name: string];
+const camtOf = (bookings: readonly Booking[]) => `<Document><BkToCstmrStmt><Stmt><Acct><Ccy>EUR</Ccy></Acct>
+  ${bookings.map(([date, currency, amount, name]) => `<Ntry>
     <Amt Ccy="${currency}">${Math.abs(amount)}</Amt><CdtDbtInd>${amount < 0 ? "DBIT" : "CRDT"}</CdtDbtInd>
     <BookgDt><Dt>${date}</Dt></BookgDt>
     <NtryDtls><TxDtls><RltdPties><${amount < 0 ? "Cdtr" : "Dbtr"}><Nm>${name}</Nm></${amount < 0 ? "Cdtr" : "Dbtr"}></RltdPties>
     </TxDtls></NtryDtls>
   </Ntry>`).join("")}</Stmt></BkToCstmrStmt></Document>`;
-const csv = [
+const csvOf = (bookings: readonly Booking[]) => [
   "IBAN Auftragskonto;Buchungstag;Valutadatum;Name Zahlungsbeteiligter;Buchungstext;Verwendungszweck;Betrag;Währung;Soll/Haben;Saldo nach Buchung",
-  ...bankBookings.map(([date, currency, amount, name]) => {
+  ...bookings.map(([date, currency, amount, name]) => {
     const day = date.split("-").reverse().join(".");
     return `;${day};${day};${name};Überweisung;;${Math.abs(amount)},00;${currency};${amount < 0 ? "S" : "H"};`;
   }),
 ].join("\n");
+const camt = camtOf(bankBookings);
+const csv = csvOf(bankBookings);
 
 function read(text: string): SourcePayment[] {
   const file = readBankText(text);
@@ -77,6 +80,15 @@ for (const [format, text] of [["CAMT", camt], ["Volksbank CSV", csv]] as const) 
   });
 }
 
+for (const [format, file] of [["CAMT", camtOf], ["Volksbank CSV", csvOf]] as const) {
+  test(`${format} reads a currency code in small letters as that currency: euros count, pounds don't`, () => {
+    const lower = bankBookings.map(([date, currency, amount, name]) => [date, currency.toLowerCase(), amount, name] as const);
+    const payments = read(file(lower));
+    assert.deepEqual(payments.map((row) => row.currency), bankBookings.map(([, currency]) => currency));
+    checkExcluded(payments, "GBP");
+  });
+}
+
 test("PayPal counts a foreign purchase only when it has a euro leg", () => {
   const header = "Datum,Name,Typ,Währung,Brutto,Netto,Transaktionscode,Auswirkung auf Guthaben,Zugehöriger Transaktionscode";
   const purchase = "03.04.2026,Fictional Club,PayPal Express-Zahlung,USD,-24,-24,FICTIONAL-USD,Debit,";
@@ -91,6 +103,17 @@ test("PayPal counts a foreign purchase only when it has a euro leg", () => {
   assert.equal(ledger.transactions.some((row) => row.id === "FICTIONAL-EUR"), false);
   assert.equal(ledger.byMonth["2026-04"].expense, 20);
   assert.equal(ledger.byMonth["2026-04"].income - ledger.byMonth["2026-04"].expense, 80);
+});
+
+test("PayPal matches a euro conversion whose currency is written in small letters", () => {
+  const header = "Datum,Name,Typ,Währung,Brutto,Netto,Transaktionscode,Auswirkung auf Guthaben,Zugehöriger Transaktionscode";
+  const purchase = "03.04.2026,Fictional Club,PayPal Express-Zahlung,usd,-24,-24,FICTIONAL-USD,Debit,";
+  const conversion = "03.04.2026,,Allgemeine Währungsumrechnung,eur,-20,-20,FICTIONAL-EUR,Debit,FICTIONAL-USD";
+  const { ledger } = dashboards(read([header, purchase, conversion].join("\n")));
+  const paid = ledger.transactions.find((row) => row.id === "FICTIONAL-USD")!;
+  assert.equal(paid.amount, -20);
+  assert.equal(paid.uncountedCurrency, undefined);
+  assert.equal(ledger.byMonth["2026-04"].expense, 20);
 });
 
 test("foreign income leaves category sides, regular income and the range averaged in euros alone", () => {
@@ -121,4 +144,14 @@ test("older payment JSON without currency still counts in euros", () => {
   assert.equal(ledger.total.expense, 15);
   assert.equal(ledger.transactions[0].uncountedCurrency, undefined);
   assert.equal(ledger.transactions[0].paybackEligible, true);
+});
+
+test("a stored payment whose code is in small letters: \"eur\" counts in euros, \"chf\" in no total", () => {
+  const stored = (id: string, currency: string): SourcePayment => ({
+    id, externalId: id, date: "2026-03-03", amount: -15, description: "Fictional Club", category: "Membership", currency,
+  });
+  const { ledger } = dashboards([stored("euro", " eur "), stored("franc", "chf")]);
+  assert.equal(ledger.total.expense, 15);
+  assert.equal(ledger.transactions.find((row) => row.id === "euro")?.uncountedCurrency, undefined);
+  assert.equal(ledger.transactions.find((row) => row.id === "franc")?.uncountedCurrency, "CHF");
 });

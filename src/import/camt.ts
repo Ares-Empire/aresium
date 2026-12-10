@@ -2,7 +2,7 @@
 // VR Bank can export this *if* CAMT is activated for the account; otherwise use CSV/MT940.
 import { XMLParser } from "fast-xml-parser";
 import { sha1 } from "./sha1.js";
-import { parseAmount } from "./util.js";
+import { currencyCode, parseAmount } from "./util.js";
 import type { NormalizedTxn, ParsedFile } from "./types.js";
 import { ImportFileError } from "./errors.js";
 
@@ -41,13 +41,12 @@ export function parseCamt(xml: string): ParsedFile {
 
   for (const stmt of statements) {
     iban = iban || stmt?.Acct?.Id?.IBAN;
-    currency = stmt?.Acct?.Ccy || currency;
+    currency = currencyCode(stmt?.Acct?.Ccy) ?? currency;
 
     for (const ntry of arr(stmt.Ntry)) {
       const isDebit = ntry.CdtDbtInd === "DBIT";
       const amount = `${isDebit ? "-" : ""}${parseAmount(textOf(ntry.Amt))}`;
-      const ccy =
-        ntry.Amt && typeof ntry.Amt === "object" ? ntry.Amt["@_Ccy"] : undefined;
+      const ccy = currencyCode(ntry.Amt && typeof ntry.Amt === "object" ? ntry.Amt["@_Ccy"] : undefined);
 
       const bookingDate = new Date(ntry.BookgDt?.Dt || ntry.BookgDt?.DtTm || ntry.ValDt?.Dt);
       const valueDate = ntry.ValDt?.Dt ? new Date(ntry.ValDt.Dt) : null;

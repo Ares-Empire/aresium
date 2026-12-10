@@ -12,7 +12,7 @@
 // (src/import/camt.ts): AcctSvcrRef, then EndToEndId or TxId, then its hash; only repeats in one file differ.
 // Other banks do not use EndToEndId as the id: the payer sets it, and some reuse one every month.
 import { XMLParser } from "fast-xml-parser";
-import { parseAmount } from "../../import/util.js";
+import { currencyCode, parseAmount } from "../../import/util.js";
 import { hashId, withOccurrences, type IdCandidate } from "./ids.js";
 import { accountName, BankFileError } from "./table.js";
 import { addAmounts, cleanText, negate, normalizeIban, parseAmountStrict, sameAmount } from "./values.js";
@@ -132,7 +132,7 @@ export function readCamt(xml: string): BankFile {
     iban ||= ibanOf(stmt.Acct);
     bic ||= textOf(stmt.Acct?.Svcr?.FinInstnId?.BIC ?? stmt.Acct?.Svcr?.FinInstnId?.BICFI);
     bankName ||= cleanText(textOf(stmt.Acct?.Svcr?.FinInstnId?.Nm));
-    currency = textOf(stmt.Acct?.Ccy) || currency;
+    currency = currencyCode(textOf(stmt.Acct?.Ccy)) ?? currency;
   }
   const vr = isVrBank(iban, bic);
 
@@ -153,7 +153,7 @@ export function readCamt(xml: string): BankFile {
       const counterpartyIban = ibanOf(out ? parties.CdtrAcct : parties.DbtrAcct); // as written, for the id
       const checkedIban = entryCounterpartyIban(ntry);
       const description = batchText(details.map(remittance)) || cleanText(textOf(ntry.AddtlNtryInf)) || "(no description)";
-      const ccy = (ntry.Amt && typeof ntry.Amt === "object" ? ntry.Amt["@_Ccy"] : undefined) || currency;
+      const ccy = currencyCode(ntry.Amt && typeof ntry.Amt === "object" ? ntry.Amt["@_Ccy"] : undefined) ?? currency;
       transactions.push({
         bookingDate,
         valueDate: dateOnly(ntry.ValDt?.Dt ?? ntry.ValDt?.DtTm),
