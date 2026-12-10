@@ -9,6 +9,8 @@
 //    to the other rules. PayPal's own funding rows ("Bankgutschrift auf PayPal-Konto", "Bank Deposit to PP Account", "General Card Deposit": the
 //    same money arriving in PayPal, see ../paypal.ts) are own transfers too; the dashboard leaves them out.
 //    Its currency-conversion rows are own transfers exactly when the dashboard folds them into the purchase.
+//    `paypalTopUps` tells the bank's lines out of this rule apart (the bank paying PayPal), so a page can say what they
+//    are: the PayPal row is the counted purchase.
 // 2. Between accounts. Opposite payments of the same amount (and currency) on different accounts, at most 3 days apart,
 //    are the two sides of one transfer, but only with proof that the money stayed with the person: one side's
 //    `counterpartyIban` is the other side's account IBAN, or both sides' texts say so themselves ("Umbuchung",
@@ -75,6 +77,39 @@ export function isPaypalBankLine(payment: TransferPayment): boolean {
     .some((text) => typeof text === "string" && PAYPAL_IN_TEXT.test(text));
 }
 
+const dayOf = (payment: TransferPayment) => {
+  const date = parseDay(payment.date);
+  return date ? dayNumber(date) : NaN;
+};
+
+/**
+ * Rule 1's dates: whether a day lies within the days PayPal's own rows cover, plus TRANSFER_DAYS on each side for bank
+ * settlement. `days` are the payments' days (`dayOf`); no day is covered without a dated PayPal row.
+ */
+function paypalCoverage(payments: readonly TransferPayment[], days: readonly number[]): (day: number) => boolean {
+  let start = Infinity, end = -Infinity;
+  payments.forEach((p, index) => {
+    if (p.source === "paypal" && Number.isFinite(days[index])) {
+      start = Math.min(start, days[index]);
+      end = Math.max(end, days[index]);
+    }
+  });
+  return (day) => day >= start - TRANSFER_DAYS && day <= end + TRANSFER_DAYS;
+}
+
+/**
+ * For each payment: money out on a bank account that rule 1 makes an own transfer, the bank paying PayPal for what
+ * PayPal's own export counts (a top-up). Pass all of the person's payments: the dates come from PayPal's rows among
+ * them. Money back from PayPal, PayPal's own rows, a PayPal line outside those dates (then the only record of the
+ * purchase) and every other payment: false.
+ */
+export function paypalTopUps(payments: readonly TransferPayment[]): boolean[] {
+  const days = payments.map(dayOf);
+  const covered = paypalCoverage(payments, days);
+  return payments.map((p, index) =>
+    typeof p.amount === "number" && p.amount < 0 && covered(days[index]) && isPaypalBankLine(p));
+}
+
 /** A row of PayPal's own export that funds PayPal from the person's bank account or card. */
 export function isPaypalFundingRow(payment: TransferPayment): boolean {
   return payment.source === "paypal" && isPaypalBankFunding({ description: payment.description ?? "", raw: payment.raw });
@@ -114,13 +149,8 @@ export function ownTransfers(payments: readonly TransferPayment[]): (OwnTransfer
   const result: (OwnTransfer | null)[] = payments.map(() => null);
 
   const accountsByIban = new Map<string, Set<string>>();
-  const days = payments.map((p) => {
-    const date = parseDay(p.date);
-    return date ? dayNumber(date) : NaN;
-  });
-  let paypalStart = Infinity, paypalEnd = -Infinity;
-  payments.forEach((p, index) => {
-    const day = days[index];
+  const days = payments.map(dayOf);
+  payments.forEach((p) => {
     if (p.account) {
       const iban = ownIban(p);
       if (iban) {
@@ -129,17 +159,12 @@ export function ownTransfers(payments: readonly TransferPayment[]): (OwnTransfer
         accountsByIban.set(iban, accounts);
       }
     }
-    if (p.source === "paypal" && Number.isFinite(day)) {
-      paypalStart = Math.min(paypalStart, day);
-      paypalEnd = Math.max(paypalEnd, day);
-    }
   });
+  const covered = paypalCoverage(payments, days);
   // The dashboard removes funding before folding conversions; use precisely the same input here.
   const conversions = paypalConversionRows(payments.filter((p) => !isPaypalBankFunding({ description: p.description ?? "", raw: p.raw })));
   payments.forEach((p, i) => {
-    const day = days[i];
-    const covered = day >= paypalStart - TRANSFER_DAYS && day <= paypalEnd + TRANSFER_DAYS;
-    if (isPaypalFundingRow(p) || isPaypalWithdrawalRow(p) || (covered && isPaypalBankLine(p))) result[i] = { rule: "paypal" };
+    if (isPaypalFundingRow(p) || isPaypalWithdrawalRow(p) || (covered(days[i]) && isPaypalBankLine(p))) result[i] = { rule: "paypal" };
     if (conversions.has(p)) result[i] = { rule: "paypal-conversion" };
   });
 
