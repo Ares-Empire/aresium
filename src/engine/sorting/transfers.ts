@@ -200,6 +200,9 @@ export function ownTransfers(payments: readonly TransferPayment[], phoneCoverage
     });
     groups.set(cents, group);
   });
+  const paypalAccounts = new Set(phoneCoverage?.importSpans.filter((span) => span.source === "paypal").map((span) => span.accountId));
+  const uncoveredBankDebits = new Set(phoneCoverage ? payments.flatMap((p, index) =>
+    (p.amount ?? 0) < 0 && !covered(days[index]) && isPaypalBankLine(p) ? [index] : []) : []);
   const candidates: { a: number; b: number; distance: number; rank: number }[] = [];
   for (const { out, in: incoming } of groups.values()) {
     for (const o of out) {
@@ -207,6 +210,8 @@ export function ownTransfers(payments: readonly TransferPayment[], phoneCoverage
         const distance = Math.abs(o.day - i.day);
         if (distance > TRANSFER_DAYS || o.account === i.account) continue;
         if (!sameCurrency(o.currency, i.currency)) continue;
+        // A PayPal row cannot supply the evidence that the bank debit's import coverage lacks.
+        if (uncoveredBankDebits.has(o.index) && (payments[i.index].source === "paypal" || paypalAccounts.has(i.account))) continue;
         const outNamesIn = o.other !== "" && o.other === i.iban;
         const inNamesOut = i.other !== "" && i.other === o.iban;
         if (!outNamesIn && !inNamesOut && !(o.says && i.says)) continue;

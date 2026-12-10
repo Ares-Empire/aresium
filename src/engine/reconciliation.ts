@@ -6,7 +6,7 @@ import { isEuro } from "../import/util.js";
 import type { SourceCategory, SourcePayment } from "./source.js";
 
 export function reconcileMonths(
-  months: readonly Month[], bookings: readonly SourcePayment[], normalized: readonly SourcePayment[],
+  months: readonly Pick<Month, "key">[], bookings: readonly SourcePayment[], normalized: readonly SourcePayment[],
   transactions: readonly SourceTxn[], categories: readonly SourceCategory[],
   funding: readonly SourcePayment[], timing: readonly { row: SourcePayment; cents: number }[],
 ) {

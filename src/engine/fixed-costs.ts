@@ -374,8 +374,9 @@ export function fixedCostList(entries: FixedCostEntry[], side: LedgerSide): Fixe
   };
 }
 export function monthlyAverage(dashboard: Dashboard, side: LedgerSide) {
+  const barMonths = dashboard.overview.barMonthKeys && new Set(dashboard.overview.barMonthKeys);
   const leftOut = new Set(dashboard.months.filter((m) => m.coverage === "leftOut").map((m) => m.key));
-  const rows = dashboard.transactions.filter((t) => !leftOut.has(t.month));
+  const rows = dashboard.transactions.filter((t) => !leftOut.has(t.month) && (barMonths?.has(t.month) ?? true));
   const dates = rows.filter((t) => t.uncountedCurrency === undefined).map((t) => t.date).sort();
   const hasExcluded = dates.length !== rows.length;
   if (hasExcluded && !dates.length)
@@ -385,7 +386,8 @@ export function monthlyAverage(dashboard: Dashboard, side: LedgerSide) {
   // Foreign-only months still show their payments but cannot extend the range averaged in euros.
   const from = hasExcluded ? earliest?.slice(0, 7) : undefined;
   const through = hasExcluded ? dates.at(-1)?.slice(0, 7) : undefined;
-  const months = dashboard.months.filter((m) => m.coverage !== "leftOut" && !m.partial && !(late && m.key === earliest?.slice(0, 7))
+  const months = dashboard.months.filter((m) => m.coverage !== "leftOut" && (barMonths?.has(m.key) ?? true)
+    && !m.partial && !(late && m.key === earliest?.slice(0, 7))
     && (from === undefined || m.key >= from) && (through === undefined || m.key <= through))
     .sort((a, b) => a.key.localeCompare(b.key));
   if (months.length < 2)

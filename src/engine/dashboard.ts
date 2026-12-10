@@ -2,7 +2,7 @@ import { buildDashboard as buildEuroDashboard } from "../data/dashboard.js";
 import type { Dashboard as EuroDashboard, DashboardSource as EuroSource, SourceTxn as EuroSourceTxn,
   Txn as EuroTxn } from "../data/dashboard.js";
 
-import { assertReconciliation, type AccountsProjection } from "./accounts.js";
+import { accountsError, reconciliationError, type AccountsProjection } from "./accounts.js";
 import type { SuspendedPayback } from "./phone-ledger.js";
 
 interface CurrencyExclusion {
@@ -19,10 +19,16 @@ interface PaypalMarker { paypalTopUp?: true }
 
 export type SourceTxn = EuroSourceTxn & CurrencyExclusion & PaypalMarker;
 export type Txn = EuroTxn & CurrencyExclusion & PaypalMarker;
-export type DashboardSource = Omit<EuroSource, "transactions"> & PhoneDashboard & { transactions: SourceTxn[] };
+export type DashboardSource = Omit<EuroSource, "transactions"> & PhoneDashboard & {
+  transactions: SourceTxn[];
+  barMonthKeys?: string[];
+};
 export type Dashboard = Omit<EuroDashboard, "transactions"> & PhoneDashboard & {
   transactions: Txn[];
-  overview: EuroDashboard["overview"] & { barMonthKeys?: string[] };
+  overview: EuroDashboard["overview"] & {
+    /** Look up by key in byMonth. The overview arrays still follow the full months array. */
+    barMonthKeys?: string[];
+  };
 };
 
 export function buildDashboard(source: DashboardSource): Dashboard {
@@ -33,7 +39,9 @@ export function buildDashboard(source: DashboardSource): Dashboard {
     transactions: source.transactions.map((row) => row.uncountedCurrency === undefined ? row : { ...row, amount: 0 }),
   } : source, source.accounts !== undefined);
   if (!foreign && !source.accounts) return dashboard;
-  if (source.accounts) assertReconciliation(source.accounts, dashboard.byMonth);
+  const error = source.accounts && reconciliationError(source.accounts, dashboard.byMonth);
+  const accounts = source.accounts && error && !source.accounts.error
+    ? accountsError(source.accounts.latest.asOf, error) : source.accounts;
   return {
     ...dashboard,
     transactions: dashboard.transactions.map((row, i) => {
@@ -44,10 +52,10 @@ export function buildDashboard(source: DashboardSource): Dashboard {
         ...(paypalTopUp ? { paypalTopUp } : {}),
       };
     }),
-    ...(source.accounts ? {
-      accounts: source.accounts, categoryChangedPaymentIds: source.categoryChangedPaymentIds,
+    ...(accounts ? {
+      accounts, categoryChangedPaymentIds: source.categoryChangedPaymentIds,
       suspendedPaybacks: source.suspendedPaybacks,
-      overview: { ...dashboard.overview, barMonthKeys: dashboard.months.filter((m) => m.coverage !== "leftOut").map((m) => m.key) },
+      overview: { ...dashboard.overview, barMonthKeys: source.barMonthKeys },
     } : {}),
   };
 }

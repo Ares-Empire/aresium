@@ -243,7 +243,8 @@ export function buildLedgerDashboard(
           }
         return [listKey, rows.sort((a, b) => b.latest.localeCompare(a.latest) || a.key.localeCompare(b.key))];
       }));
-  const defaultMonths = dashboard.months.filter((month) => month.coverage !== "leftOut");
+  const barMonths = dashboard.overview.barMonthKeys && new Set(dashboard.overview.barMonthKeys);
+  const defaultMonths = dashboard.months.filter((month) => month.coverage !== "leftOut" && (barMonths?.has(month.key) ?? true));
   const latest = defaultMonths.at(-1);
   const previous = defaultMonths.at(-2);
   const currentMonth = latest?.partial && Number(today.slice(8)) <= 7 && previous ? previous.key : latest?.key ?? null;

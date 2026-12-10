@@ -533,19 +533,20 @@ test("€62 spends from the PayPal purchase or the bank debit as imports change,
     ...r, accountId: r.account!, date: r.date!, amount: r.amount!, currency: "EUR", externalId: r.id, description: r.description!,
     category: r.id === "purchase" ? "Food" : own.name, categorySource: "structural",
   }));
-  function build(included: boolean, source = "structural", paired = false) {
+  const span = (included: boolean) => ({
+    firstDay: "2026-02-03", lastDay: "2026-02-03", isIncluded: included, source: "paypal" as const, accountId: "paypal",
+  });
+  const pairingContext = (peer: typeof context[number]) =>
+    [{ ...context[0], bookingText: "own account" }, context[1], { ...peer, bookingText: "own account" }];
+  function build(included: boolean, source = "structural", transferContext = context) {
     return buildDashboard(buildDashboardSource({
       today: "2026-02-08", categories,
       transactions: (included ? transactions : transactions.slice(0, 1))
         .map((row) => row.id === "bank" ? { ...row, categorySource: source } : row),
       phoneLedger: {
-        importSpans: [{ firstDay: "2026-02-03", lastDay: "2026-02-03", isIncluded: included, source: "paypal", accountId: "paypal" }],
+        importSpans: [span(included)],
         excludedPaymentIds: included ? [] : ["purchase", "funding"], accounts: [],
-        transferContext: paired ? [
-          { ...context[0], bookingText: "own account" },
-          { ...context[1] },
-          { ...context[2], bookingText: "own account" },
-        ] : context,
+        transferContext,
       },
     }));
   }
@@ -565,7 +566,18 @@ test("€62 spends from the PayPal purchase or the bank debit as imports change,
     assert.equal(build(false, source).total.expense, 0);
     assert.deepEqual(build(false, source).categoryChangedPaymentIds, []);
   }
-  const paired = build(false, "structural", true);
+  for (const omittedPeer of [context[2], { ...context[2], description: "Fictional refund" }]) {
+    const rows = pairingContext(omittedPeer);
+    assert.deepEqual(ownTransfers(rows)[0], { rule: "accounts", pairedWith: 2 });
+    const phoneCoverage = { today: "2026-02-08", importSpans: [span(false)] };
+    assert.equal(sortPayments(rows, { categories: all, phoneCoverage })[0].categoryId, null);
+    const omitted = build(false, "structural", rows);
+    assert.equal(omitted.total.expense, 62);
+    assert.equal(omitted.accounts!.months["2026-02"].bookedChangeCents, -6200);
+    assert.deepEqual(omitted.categoryChangedPaymentIds, ["bank"]);
+  }
+  const bankPeer = { ...bank("2026-02-03", 62, "Fictional bank", "", "other-bank"), id: "other-bank" };
+  const paired = build(false, "structural", pairingContext(bankPeer));
   assert.equal(paired.total.expense, 0);
   assert.deepEqual(paired.categoryChangedPaymentIds, []);
 });

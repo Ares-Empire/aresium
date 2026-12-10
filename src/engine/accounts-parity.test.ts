@@ -33,7 +33,7 @@ test("426b: all-included phone and legacy fields compared to the pre-change engi
     assert.deepEqual(json(buildDashboard(buildSampleSource())), json(old.buildDashboard(old.buildSampleSource())),
       "complete static sample, legacy path");
     const balanceDeltas: Record<string, string[]> = {};
-    let count = 0;
+    let count = 0, extended = 0;
     function compare(name: string, input: DashboardSourceInput, expectedPhoneInput = input, changedIds: string[] = []) {
       count++;
       const legacy = old.buildDashboardSource(input);
@@ -49,6 +49,9 @@ test("426b: all-included phone and legacy fields compared to the pre-change engi
         buildLedgerDashboard({ ...phoneSource, accounts, categoryChangedPaymentIds, suspendedPaybacks },
           [...input.transactions], undefined, input.today);
       assert.ok(projected);
+      const accountMonths = Object.keys(projected.months);
+      assert.equal(accountMonths.at(-1), input.today.slice(0, 7), name);
+      if (accountMonths.at(-1) !== phone.months.at(-1)?.key) extended++;
       assert.deepEqual(changed, changedIds, name);
       assert.deepEqual(suspended, [], name);
       const cleanMonths = phone.months.map(({ coverage, ...month }) => {
@@ -160,7 +163,17 @@ test("426b: all-included phone and legacy fields compared to the pre-change engi
       ],
     });
     assert.deepEqual(uncertain.phone.byMonth["2026-02"].dayBalance, [null, null, null, 100, 95]);
-    t.diagnostic(`${count} inputs: ${files.length} bank fixtures, 2 complete samples and 2 focused delta fixtures`);
+    const joined: DashboardSourceInput = {
+      today: "2026-04-30", categories: [category],
+      transactions: [pay("booking", "2026-05-01", -30)],
+      receipts: [{ id: "receipt", date: "2026-04-30", method: "card", total: 30, currency: "EUR", category: category.name,
+        shop: "Fictional shop", paymentId: "booking" }],
+    };
+    const receipt = compare("receipt joined to tomorrow", joined, { ...joined, transactions: [] });
+    assert.equal(receipt.phone.transactions[0].provisional, true);
+    assert.equal(receipt.phone.total.expense, 30);
+    t.diagnostic(`${count} inputs: ${files.length} bank fixtures, 2 complete samples and 3 focused delta fixtures`);
+    t.diagnostic(`Accounts reaches today beyond the last Result month in ${extended} inputs`);
     for (const [name, fields] of Object.entries(balanceDeltas)) t.diagnostic(`${name}: ${fields.join(", ")}`);
   } finally {
     await historical.close();

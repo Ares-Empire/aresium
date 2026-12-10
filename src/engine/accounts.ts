@@ -1,6 +1,6 @@
 import type { BalanceUncertainDay, Month, Totals } from "../data/dashboard.js";
 import { reliableDayClosing } from "./balances.js";
-import { dayNumber, parseDay } from "./dates.js";
+import { dayNumber, daysInMonth, parseDay } from "./dates.js";
 import { bookingDay, euroCents, type BalanceBreak, type PhoneLedger, type TypedBalance } from "./phone-ledger.js";
 import { isEuro } from "../import/util.js";
 import type { SourcePayment } from "./source.js";
@@ -34,7 +34,10 @@ export type TransferRow = {
 export type AccountsMonth = AccountsPoint & Reconciliation & {
   openingCents: number | null; changeSinceStartCents: number;
 };
+export type AccountsProjectionError = { code: "missingAccountId"; paymentId: string }
+  | { code: "reconciliationMismatch"; monthKey: string };
 export type AccountsProjection = {
+  error?: AccountsProjectionError;
   latest: AccountsPoint;
   months: Record<string, AccountsMonth>;
   absolutePoints: { asOf: string; totalCents: number | null }[];
@@ -50,6 +53,47 @@ const dayAt = (number: number) => new Date(number * DAY_MS).toISOString().slice(
 const monthEnd = (month: Month) => `${month.key}-${String(month.days).padStart(2, "0")}`;
 const rowWithoutBalance = { balanceCents: null, source: null, sourceDay: null } as const;
 
+type AccountsTimeline = { months: { key: string; asOf: string }[]; evidenceDays: string[] };
+
+export function accountsTimeline(
+  bookings: readonly SourcePayment[], ledger: PhoneLedger, dashboardMonths: readonly Month[], today: string,
+): AccountsTimeline {
+  const firstBooking = new Map<string, string>();
+  for (const row of bookings) {
+    if (row.accountId && isEuro(row.currency) && !firstBooking.has(row.accountId)) {
+      firstBooking.set(row.accountId, bookingDay(row));
+    }
+  }
+  const typedDays = ledger.accounts.flatMap(({ id, typedBalance }) => {
+    const first = firstBooking.get(id);
+    return first && typedBalance && parseDay(typedBalance.day) && typedBalance.day >= first && typedBalance.day <= today
+      ? [typedBalance.day] : [];
+  });
+  const breaks = (ledger.balanceBreaks ?? []).filter(({ firstDay, lastDay }) =>
+    firstDay <= today && lastDay >= firstDay && parseDay(firstDay) && parseDay(lastDay));
+  const evidenceDays = [...typedDays, ...breaks.filter(({ accountId }) => firstBooking.has(accountId))
+    .flatMap(({ firstDay, lastDay }) => [firstDay, lastDay <= today ? lastDay : today])];
+  const firstResultDay = dashboardMonths.length ? `${dashboardMonths[0].key}-01` : today;
+  const first = [firstResultDay, ...breaks.map((gap) => gap.firstDay), ...typedDays].reduce((a, b) => a < b ? a : b);
+  const { y, m } = parseDay(first)!;
+  const months = [];
+  for (let year = y, month = m; ; month++) {
+    if (month > 12) { month = 1; year++; }
+    const key = `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}`;
+    const asOf = `${key}-${daysInMonth(year, month)}`;
+    months.push({ key, asOf: asOf < today ? asOf : today });
+    if (key === today.slice(0, 7)) break;
+  }
+  return { months, evidenceDays };
+}
+
+export function accountsError(asOf: string, error: AccountsProjectionError): AccountsProjection {
+  return {
+    error, latest: { asOf, knownCount: 0, accountCount: 0, totalCents: null, rows: [] },
+    months: {}, absolutePoints: [], changePoints: [], transfersByMonth: {},
+  };
+}
+
 function accountHistory(
   id: string, rows: readonly SourcePayment[], observations: ReadonlyMap<string, readonly number[]>,
   breaks: readonly BalanceBreak[], typed: TypedBalance | null | undefined, today: string,
@@ -57,11 +101,15 @@ function accountHistory(
 ) {
   const openingDay = ordinal(bookingDay(rows[0]));
   const lastDay = ordinal(today);
-  const typedDay = typed && parseDay(typed.day) ? ordinal(typed.day) : openingDay;
-  const firstDay = Math.min(openingDay, typedDay);
+  const typedDate = typed?.currency === "EUR" && Number.isSafeInteger(typed.cents) ? parseDay(typed.day) : null;
+  const typedDay = typedDate ? dayNumber(typedDate) : null;
+  // Carry an earlier typed anchor to the first booking without allocating invisible days.
+  const earlierAnchor: Anchor | undefined = typed && typedDay !== null && typedDay < openingDay
+    && !breaks.some((gap) => gap.lastDay > typed.day && gap.firstDay < bookingDay(rows[0]))
+    ? { balanceCents: typed.cents, offset: typed.cents, source: "typed", sourceDay: typed.day, segment: 0 } : undefined;
   const knownBreaks = new Map<number, number>();
   for (const gap of breaks) {
-    const first = Math.max(ordinal(gap.firstDay), firstDay);
+    const first = Math.max(ordinal(gap.firstDay), openingDay);
     const last = Math.min(ordinal(gap.lastDay), lastDay);
     if (first > last) continue;
     knownBreaks.set(first, (knownBreaks.get(first) ?? 0) + 1);
@@ -82,15 +130,15 @@ function accountHistory(
   // Within a continuous segment, all reliable anchors must give the same offset.
   const days: { offset: number; segment: number; anchor?: Anchor }[] = [];
   let running = 0, segment = 0, blocked = 0;
-  let previous: Anchor | undefined;
-  for (let day = firstDay; day <= lastDay; day++) {
+  let previous = earlierAnchor;
+  for (let day = openingDay; day <= lastDay; day++) {
     blocked += knownBreaks.get(day) ?? 0;
     const group = byDay.get(day) ?? [];
     running += group.reduce((sum, row) => sum + euroCents(row.amount), 0);
     const hasObservation = group.some((row) => observations.has(row.id));
     const bank = hasObservation ? reliableDayClosing(group, observations) : null;
     const date = dayAt(day);
-    const typedCents = typed?.day === date && typed.currency === "EUR" && Number.isSafeInteger(typed.cents) ? typed.cents : null;
+    const typedCents = typed && typedDay === day ? typed.cents : null;
     const conflict = (hasObservation && bank === null) || (bank !== null && typedCents !== null && bank !== typedCents);
     if (conflict) uncertain.push({ accountId: id, date });
 
@@ -117,7 +165,7 @@ function accountHistory(
   // while the intervening days cannot be located on either side of the unknown discrepancy.
   const closings: (Closing | null)[] = new Array(days.length);
   const prior: (Anchor | undefined)[] = [];
-  previous = undefined;
+  previous = earlierAnchor;
   for (const day of days) {
     if (day.anchor) previous = day.anchor;
     prior.push(previous?.segment === day.segment ? previous : undefined);
@@ -137,20 +185,23 @@ function accountHistory(
     id, byMonth,
     closingAt: (day: string) => {
       const index = ordinal(day);
-      return index < openingDay ? null : closings[index - firstDay] ?? null;
+      return index < openingDay ? null : closings[index - openingDay] ?? null;
     },
   };
 }
 
 export function projectAccounts(
-  bookings: readonly SourcePayment[], ledger: PhoneLedger, months: readonly Month[], today: string,
+  bookings: readonly SourcePayment[], ledger: PhoneLedger, months: readonly Month[], timeline: AccountsTimeline, today: string,
   reconciliation: ReadonlyMap<string, Reconciliation>, transfersByMonth: Record<string, TransferRow[]>,
 ) {
   const byAccount = new Map<string, SourcePayment[]>();
   const euroBookings = new Map<string, SourcePayment>();
   for (const row of bookings) {
     if (!isEuro(row.currency)) continue;
-    if (!row.accountId) throw new Error(`Payment ${row.id}: missing account id`);
+    if (!row.accountId) return {
+      accounts: accountsError(today, { code: "missingAccountId", paymentId: row.id }),
+      balanceByDay: {}, openingBalance: null,
+    };
     const rows = byAccount.get(row.accountId) ?? [];
     rows.push(row);
     byAccount.set(row.accountId, rows);
@@ -191,8 +242,8 @@ export function projectAccounts(
   const openingBalance = months.length ? before(`${months[0].key}-01`) : null;
   const monthly: AccountsProjection["months"] = {};
   let changeSinceStartCents = 0;
-  for (const month of months) {
-    const end = monthEnd(month);
+  for (const month of timeline.months) {
+    const end = month.asOf;
     const entry = reconciliation.get(month.key)!;
     changeSinceStartCents += entry.bookedChangeCents;
     monthly[month.key] = { ...point(end), ...entry,
@@ -204,26 +255,30 @@ export function projectAccounts(
     balanceByDay[date] = balance === null ? null : balance / 100;
   }
   const latest = point(today);
-  const chart = Object.values(monthly).map(({ asOf, totalCents, changeSinceStartCents }) =>
-    ({ asOf, totalCents, changeSinceStartCents }));
-  if (chart.length && chart.at(-1)!.asOf !== today) chart.push({ ...latest, changeSinceStartCents });
-  const accounts: AccountsProjection = {
-    latest, months: monthly, transfersByMonth,
-    absolutePoints: chart.map(({ asOf, totalCents }) => ({ asOf, totalCents })),
-    changePoints: chart.map(({ asOf, changeSinceStartCents }) => ({ asOf, changeSinceStartCents })),
-  };
+  const chartDays = [...new Set([...timeline.months.map((month) => month.asOf), ...timeline.evidenceDays])].sort();
+  const absolutePoints = chartDays.map((asOf) => ({ asOf, totalCents: balanceAt(asOf) }));
+  let bookingIndex = 0, running = 0;
+  const changePoints = chartDays.map((asOf) => {
+    while (bookingIndex < bookings.length && bookingDay(bookings[bookingIndex]) <= asOf) {
+      const row = bookings[bookingIndex++];
+      if (isEuro(row.currency)) running += euroCents(row.amount);
+    }
+    return { asOf, changeSinceStartCents: running };
+  });
+  const accounts: AccountsProjection = { latest, months: monthly, transfersByMonth, absolutePoints, changePoints };
   balanceUncertainDays.sort((a, b) => a.date.localeCompare(b.date) || (a.accountId ?? "").localeCompare(b.accountId ?? ""));
   return { accounts, balanceByDay, openingBalance: openingBalance === null ? null : openingBalance / 100,
     ...(balanceUncertainDays.length ? { balanceUncertainDays } : {}) };
 }
 
 /** Check against the Result actually published by the dashboard accumulator. */
-export function assertReconciliation(accounts: AccountsProjection, months: Record<string, Totals>): void {
+export function reconciliationError(accounts: AccountsProjection, months: Record<string, Totals>): AccountsProjectionError | undefined {
+  if (accounts.error) return accounts.error;
   for (const [key, row] of Object.entries(accounts.months)) {
-    const { income, expense } = months[key];
+    const { income, expense } = months[key] ?? { income: 0, expense: 0 };
     const result = euroCents(income) - euroCents(expense);
     if (result !== row.resultCents || row.bookedChangeCents !== result + row.savingsAndInvestingCents
       + row.ownTransfersCents + row.paybackAdjustmentCents + row.receiptAndCashEntriesCents
-      + row.coveredCashCents + row.paypalFoldingTimingCents) throw new Error(`Account reconciliation differs in ${key}`);
+      + row.coveredCashCents + row.paypalFoldingTimingCents) return { code: "reconciliationMismatch", monthKey: key };
   }
 }

@@ -87,4 +87,4 @@ export type { Dashboard, DashboardSource, SourceTxn, Txn } from "./dashboard.js"
 export type { Month } from "../data/dashboard.js";
 export type { PhoneLedger, PhoneCoverage, ImportSpan, PhoneAccount, TypedBalance,
   BalanceObservation, BalanceBreak, SuspendedPayback } from "./phone-ledger.js";
-export type { AccountsProjection, AccountsMonth, AccountsPoint, AccountBalanceRow, Reconciliation, TransferRow } from "./accounts.js";
+export type { AccountsProjection, AccountsProjectionError, AccountsMonth, AccountsPoint, AccountBalanceRow, Reconciliation, TransferRow } from "./accounts.js";
