@@ -91,6 +91,7 @@ export function buildLedgerDashboard(
     })) === info.identity)
       bankNames.set(info.identity, t.place);
   }
+  const reclassified = new Set(dashboard.categoryChangedPaymentIds);
   const transactions = dashboard.transactions.map(
     (t) => {
       const info = byId.get(t.id);
@@ -118,7 +119,7 @@ export function buildLedgerDashboard(
       return {
         ...t,
         categorySource: info.p.categorySource,
-        paybackEligible: isEuro(info.p.currency)
+        paybackEligible: !reclassified.has(t.id) && isEuro(info.p.currency)
           && !isCashWithdrawal(
             {
               ...info.p,
@@ -242,8 +243,10 @@ export function buildLedgerDashboard(
           }
         return [listKey, rows.sort((a, b) => b.latest.localeCompare(a.latest) || a.key.localeCompare(b.key))];
       }));
-  const latest = dashboard.months.at(-1);
-  const previous = dashboard.months.at(-2);
+  const barMonths = dashboard.overview.barMonthKeys && new Set(dashboard.overview.barMonthKeys);
+  const defaultMonths = dashboard.months.filter((month) => month.coverage !== "leftOut" && (barMonths?.has(month.key) ?? true));
+  const latest = defaultMonths.at(-1);
+  const previous = defaultMonths.at(-2);
   const currentMonth = latest?.partial && Number(today.slice(8)) <= 7 && previous ? previous.key : latest?.key ?? null;
   return {
     ...named,

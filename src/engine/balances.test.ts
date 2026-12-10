@@ -157,3 +157,72 @@ test("existing bank fixtures through old and new sources and dashboards differ o
   }
   assert.equal(checked, 46, "all 46 readable existing bank fixtures were compared");
 });
+
+test("phone closings ignore unsupported provenance and isolate same-day conflicts and uncertain order", () => {
+  const day = "2026-02-05";
+  const opening = pay("opening", "2026-02-01", 100, 100);
+  const a = pay("out", "2026-02-02", -20, 80);
+  const b = pay("in", a.date, 20, 100);
+  const shared = pay("shared", "2026-02-03", -15, 85);
+  const last = pay("after", "2026-02-04", 5, 90);
+  const observe = (row: SourcePayment, cents = Math.round(row.balance! * 100)) =>
+    ({ accountId: "current", paymentId: row.id, day: row.date, cents });
+  const input: DashboardSourceInput = {
+    today: day, categories, transactions: [opening, b, a, shared, last],
+    phoneLedger: {
+      accounts: [], transferContext: [], excludedPaymentIds: [],
+      importSpans: [],
+      balanceObservations: [observe(opening), observe(a), observe(b), observe(last)],
+      balanceBreaks: [{ accountId: "current", firstDay: shared.date, lastDay: shared.date, reason: "leftOutBalance" }],
+    },
+  };
+  const ambiguous = buildDashboardSource(input);
+  assert.deepEqual(Object.values(ambiguous.balanceByDay), [100, null, null, 90, 90]);
+  assert.deepEqual(ambiguous.balanceUncertainDays, [{ accountId: "current", date: a.date }]);
+  assert.deepEqual(ambiguous.accounts!.latest.rows[0], {
+    accountId: "current", balanceCents: 9000, changeCents: 9000, source: "bank", sourceDay: last.date,
+  });
+
+  const withOrder = { ...input, transactions: [opening, { ...b, statementOrder: 2 }, { ...a, statementOrder: 1 }, shared, last] };
+  assert.deepEqual(Object.values(buildDashboardSource(withOrder).balanceByDay), [100, 100, null, 90, 90]);
+
+  const withDisagreement = { ...withOrder, phoneLedger: { ...input.phoneLedger!,
+    balanceObservations: [...input.phoneLedger!.balanceObservations!, observe(b, 10001)] } };
+  assert.deepEqual(Object.values(buildDashboardSource(withDisagreement).balanceByDay), [100, null, null, 90, 90]);
+});
+
+test("disagreeing dated bank closings prove their own dates but leave intervening history unknown", () => {
+  const rows = [
+    pay("first", "2026-02-02", 30, null), pay("second", "2026-02-04", -2, null),
+    pay("conflict", "2026-02-07", 5, null), pay("later", "2026-02-09", -3, null),
+  ];
+  const source = buildDashboardSource({
+    today: "2026-02-10", transactions: rows, categories,
+    phoneLedger: { accounts: [], importSpans: [], transferContext: [], excludedPaymentIds: [],
+      balanceObservations: [
+        { accountId: "current", paymentId: "second", day: "2026-02-04", cents: 8000 },
+        { accountId: "current", paymentId: "conflict", day: "2026-02-07", cents: 8501 },
+      ] },
+  });
+  assert.deepEqual(Object.values(source.balanceByDay), [null, 82, 82, 80, null, null, 85.01, 85.01, 82.01, 82.01]);
+  assert.deepEqual(source.balanceUncertainDays, [{ accountId: "current", date: "2026-02-07" }]);
+  assert.equal(source.accounts!.latest.totalCents, 8201);
+});
+
+test("genuine statement order can continue from a partial observation through an admitted same-day EUR booking", () => {
+  const rows = [
+    pay("closing", "2026-02-02", -20, 80.01, { statementOrder: 1 }),
+    pay("foreign", "2026-02-02", 50, 900, { currency: "GBP", statementOrder: 2 }),
+    pay("later", "2026-02-02", -5, null, { statementOrder: 3 }),
+  ];
+  const source = buildDashboardSource({
+    today: "2026-02-02", transactions: rows, categories,
+    phoneLedger: { accounts: [], importSpans: [], transferContext: [], excludedPaymentIds: [],
+      balanceObservations: [
+        { accountId: "current", paymentId: "closing", day: "2026-02-02", cents: 8001 },
+        { accountId: "current", paymentId: "foreign", day: "2026-02-02", cents: 90000 },
+      ] },
+  });
+  assert.equal(source.accounts!.latest.totalCents, 7501);
+  assert.equal(source.accounts!.latest.rows[0].changeCents, -2500);
+});

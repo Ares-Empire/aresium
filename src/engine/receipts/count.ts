@@ -84,9 +84,13 @@ export const isCashWithdrawal = (p: SourcePayment) =>
 
 /**
  * How the receipts and cash entries count (`payments`: what the dashboard counts, in date order). `paymentIds` are all
- * stored payments' ids: a receipt joined to a payment that is gone counts as not joined.
+ * stored payments' ids in scope. A receipt becomes provisional if its booking is missing or past the cutoff.
+ * The phone's left-out bookings suppress their joined receipts.
  */
-export function countReceipts(payments: readonly SourcePayment[], receipts: readonly SourceReceipt[], paymentIds: ReadonlySet<string>): ReceiptCount {
+export function countReceipts(
+  payments: readonly SourcePayment[], receipts: readonly SourceReceipt[], paymentIds: ReadonlySet<string>,
+  live?: { today: string; excludedPaymentIds: ReadonlySet<string> },
+): ReceiptCount {
   const rows: ReceiptRow[] = [];
   const row = (r: SourceReceipt, amount: number): ReceiptRow => ({
     id: r.id, externalId: "", date: day(r.date), amount, currency: DASHBOARD_CURRENCY, balance: null,
@@ -95,6 +99,7 @@ export function countReceipts(payments: readonly SourcePayment[], receipts: read
   const received: SourceReceipt[] = [];
   const spent: SourceReceipt[] = [];
   for (const r of checked(receipts)) {
+    if (live && (day(r.date) > live.today || live.excludedPaymentIds.has(r.paymentId ?? ""))) continue;
     if (r.paymentId != null && paymentIds.has(r.paymentId)) continue; // joined: the payment counts
     if (!isEuro(r.currency)) continue;
     if (r.method === "card") rows.push({ ...row(r, -r.total), provisional: true });

@@ -14,6 +14,7 @@
 // and the code is reported. The non-euro amounts do not enter the dashboard's totals.
 
 import { isEuro } from "../import/util.js";
+import { euroCents } from "./phone-ledger.js";
 
 // PayPal's English names for money arriving in PayPal from the person's own bank account or card (checked
 // 2026-10-27). The activity download writes "Bank Deposit to PP Account" (often with a trailing space) for a bank
@@ -80,33 +81,39 @@ function field(raw: unknown, keys: string[]): string | undefined {
 
 const isConversion = (row: ConversionRow) => CONVERSION_TYPES.has(field(row.raw, TYPE_KEYS) ?? "");
 
-function conversionPlan<T extends ConversionRow>(rows: readonly T[]) {
+function conversionPlan<T extends ConversionRow>(rows: readonly T[], scope: (row: T) => string = () => "") {
+  const key = (row: T, id: string) => JSON.stringify([scope(row), id]);
   const eurLegByPurchase = new Map<string, T>();
   const conversionsByPurchase = new Map<string, T[]>();
   for (const row of rows) {
     if (!isConversion(row)) continue;
-    const purchase = field(row.raw, RELATED_KEYS);
-    if (!purchase) continue;
+    const reference = field(row.raw, RELATED_KEYS);
+    if (!reference) continue;
+    const purchase = key(row, reference);
     conversionsByPurchase.set(purchase, [...(conversionsByPurchase.get(purchase) ?? []), row]);
     if (isEuro(row.currency)) eurLegByPurchase.set(purchase, row);
   }
 
   const dropped = new Set<T>();
   const replaced = new Map<T, T>();
+  const sets = new Map<T, { eurLeg: T; legs: T[] }>();
   const unmatched: string[] = [];
   for (const row of rows) {
     if (isEuro(row.currency) || isConversion(row) || !row.externalId) continue;
-    const eurLeg = eurLegByPurchase.get(row.externalId);
+    const purchase = key(row, row.externalId);
+    const eurLeg = eurLegByPurchase.get(purchase);
     if (!eurLeg) { unmatched.push(row.externalId); continue; }
     replaced.set(row, { ...row, amount: eurLeg.amount, currency: EUR });
-    for (const conversion of conversionsByPurchase.get(row.externalId) ?? []) dropped.add(conversion);
+    const legs = conversionsByPurchase.get(purchase)!;
+    sets.set(row, { eurLeg, legs });
+    for (const conversion of legs) dropped.add(conversion);
   }
-  return { dropped, replaced, unmatched };
+  return { dropped, replaced, unmatched, sets };
 }
 
 /** The conversion rows the dashboard leaves out, also used by sorting's own-transfer rule. */
-export function paypalConversionRows<T extends ConversionRow>(rows: readonly T[]): ReadonlySet<T> {
-  return conversionPlan(rows).dropped;
+export function paypalConversionRows<T extends ConversionRow>(rows: readonly T[], scope?: (row: T) => string): ReadonlySet<T> {
+  return conversionPlan(rows, scope).dropped;
 }
 
 export function foldPaypalConversions<T extends Row>(rows: T[]): { rows: T[]; unmatched: string[] } {
@@ -115,4 +122,34 @@ export function foldPaypalConversions<T extends Row>(rows: T[]): { rows: T[]; un
     rows: rows.filter((row) => !dropped.has(row)).map((row) => replaced.get(row) ?? row),
     unmatched,
   };
+}
+
+/** Match stored FX references first, then use only admitted amounts. A split set supplies no counted purchase. */
+export function foldPhonePaypal<T extends Row & { id: string; amount: number }>(
+  admitted: readonly T[], context: readonly (ConversionRow & { id: string })[],
+  scope: (id: string) => string,
+): { rows: T[]; timing: { row: T; cents: number }[]; splitPurchaseIds: string[] } {
+  const booked = new Map(admitted.map((row) => [row.id, row]));
+  const { dropped, sets } = conversionPlan(context, (row) => scope(row.id));
+  const conversionIds = new Set([...dropped].map((row) => row.id));
+  const byPurchase = new Map([...sets].map(([row, set]) => [row.id, set]));
+  const timing: { row: T; cents: number }[] = [];
+  const rows: T[] = [];
+  const splitPurchaseIds: string[] = [];
+  for (const row of admitted) {
+    if (conversionIds.has(row.id)) {
+      if (isEuro(row.currency)) timing.push({ row, cents: euroCents(row.amount) });
+      continue;
+    }
+    const set = byPurchase.get(row.id);
+    const eur = set && booked.get(set.eurLeg.id);
+    if (eur && set.legs.every((leg) => booked.has(leg.id))) {
+      rows.push({ ...row, amount: eur.amount, currency: EUR });
+      timing.push({ row, cents: -euroCents(eur.amount) });
+    } else {
+      rows.push(row);
+      if (set) splitPurchaseIds.push(row.id);
+    }
+  }
+  return { rows, timing, splitPurchaseIds };
 }

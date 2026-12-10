@@ -29,6 +29,7 @@
 import { dayNumber, parseDay } from "../dates.js";
 import { sameCurrency } from "../../import/util.js";
 import { isPaypalBankFunding, isPaypalBankWithdrawal, paypalConversionRows } from "../paypal.js";
+import type { PhoneCoverage } from "../phone-ledger.js";
 import type { SortingPayment } from "./merchant.js";
 
 export const OWN_TRANSFERS = "own-transfers";
@@ -86,7 +87,17 @@ const dayOf = (payment: TransferPayment) => {
  * Rule 1's dates: whether a day lies within the days PayPal's own rows cover, plus TRANSFER_DAYS on each side for bank
  * settlement. `days` are the payments' days (`dayOf`); no day is covered without a dated PayPal row.
  */
-function paypalCoverage(payments: readonly TransferPayment[], days: readonly number[]): (day: number) => boolean {
+function paypalCoverage(payments: readonly TransferPayment[], days: readonly number[], phone?: PhoneCoverage): (day: number) => boolean {
+  if (phone) {
+    const cutoff = dayOf({ date: phone.today });
+    const included = phone.importSpans.flatMap((span) => {
+      if (!span.isIncluded || span.source !== "paypal") return [];
+      const start = dayOf({ date: span.firstDay }), end = dayOf({ date: span.lastDay });
+      return start <= end && start <= cutoff
+        ? [{ start: start - TRANSFER_DAYS, end: Math.min(end, cutoff) + TRANSFER_DAYS }] : [];
+    });
+    return (day) => day <= cutoff && included.some(({ start, end }) => day >= start && day <= end);
+  }
   let start = Infinity, end = -Infinity;
   payments.forEach((p, index) => {
     if (p.source === "paypal" && Number.isFinite(days[index])) {
@@ -97,17 +108,19 @@ function paypalCoverage(payments: readonly TransferPayment[], days: readonly num
   return (day) => day >= start - TRANSFER_DAYS && day <= end + TRANSFER_DAYS;
 }
 
+const coveredPaypalBankLine = (payment: TransferPayment, covered: boolean) => covered && isPaypalBankLine(payment);
+
 /**
  * For each payment: money out on a bank account that rule 1 makes an own transfer, the bank paying PayPal for what
  * PayPal's own export counts (a top-up). Pass all of the person's payments: the dates come from PayPal's rows among
  * them. Money back from PayPal, PayPal's own rows, a PayPal line outside those dates (then the only record of the
  * purchase) and every other payment: false.
  */
-export function paypalTopUps(payments: readonly TransferPayment[]): boolean[] {
+export function paypalTopUps(payments: readonly TransferPayment[], phoneCoverage?: PhoneCoverage): boolean[] {
   const days = payments.map(dayOf);
-  const covered = paypalCoverage(payments, days);
+  const covered = paypalCoverage(payments, days, phoneCoverage);
   return payments.map((p, index) =>
-    typeof p.amount === "number" && p.amount < 0 && covered(days[index]) && isPaypalBankLine(p));
+    typeof p.amount === "number" && p.amount < 0 && coveredPaypalBankLine(p, covered(days[index])));
 }
 
 /** A row of PayPal's own export that funds PayPal from the person's bank account or card. */
@@ -145,7 +158,7 @@ function ownIban(payment: TransferPayment): string {
 type Side = { index: number; account: string; day: number; currency: string | null; iban: string; other: string; says: boolean };
 
 /** For each payment: why it is an own transfer, or null. Pass all of the person's payments: the rules look across them. */
-export function ownTransfers(payments: readonly TransferPayment[]): (OwnTransfer | null)[] {
+export function ownTransfers(payments: readonly TransferPayment[], phoneCoverage?: PhoneCoverage): (OwnTransfer | null)[] {
   const result: (OwnTransfer | null)[] = payments.map(() => null);
 
   const accountsByIban = new Map<string, Set<string>>();
@@ -160,11 +173,13 @@ export function ownTransfers(payments: readonly TransferPayment[]): (OwnTransfer
       }
     }
   });
-  const covered = paypalCoverage(payments, days);
+  const covered = paypalCoverage(payments, days, phoneCoverage);
   // The dashboard removes funding before folding conversions; use precisely the same input here.
-  const conversions = paypalConversionRows(payments.filter((p) => !isPaypalBankFunding({ description: p.description ?? "", raw: p.raw })));
+  const conversions = paypalConversionRows(payments.filter((p) => !isPaypalBankFunding({ description: p.description ?? "", raw: p.raw })),
+    phoneCoverage ? (p) => p.account ?? "" : undefined);
   payments.forEach((p, i) => {
-    if (isPaypalFundingRow(p) || isPaypalWithdrawalRow(p) || (covered(days[i]) && isPaypalBankLine(p))) result[i] = { rule: "paypal" };
+    const bankLine = coveredPaypalBankLine(p, covered(days[i]));
+    if (isPaypalFundingRow(p) || isPaypalWithdrawalRow(p) || bankLine) result[i] = { rule: "paypal" };
     if (conversions.has(p)) result[i] = { rule: "paypal-conversion" };
   });
 
@@ -185,6 +200,9 @@ export function ownTransfers(payments: readonly TransferPayment[]): (OwnTransfer
     });
     groups.set(cents, group);
   });
+  const paypalAccounts = new Set(phoneCoverage?.importSpans.filter((span) => span.source === "paypal").map((span) => span.accountId));
+  const uncoveredBankDebits = new Set(phoneCoverage ? payments.flatMap((p, index) =>
+    (p.amount ?? 0) < 0 && !covered(days[index]) && isPaypalBankLine(p) ? [index] : []) : []);
   const candidates: { a: number; b: number; distance: number; rank: number }[] = [];
   for (const { out, in: incoming } of groups.values()) {
     for (const o of out) {
@@ -192,6 +210,8 @@ export function ownTransfers(payments: readonly TransferPayment[]): (OwnTransfer
         const distance = Math.abs(o.day - i.day);
         if (distance > TRANSFER_DAYS || o.account === i.account) continue;
         if (!sameCurrency(o.currency, i.currency)) continue;
+        // A PayPal row cannot supply the evidence that the bank debit's import coverage lacks.
+        if (uncoveredBankDebits.has(o.index) && (payments[i.index].source === "paypal" || paypalAccounts.has(i.account))) continue;
         const outNamesIn = o.other !== "" && o.other === i.iban;
         const inNamesOut = i.other !== "" && i.other === o.iban;
         if (!outNamesIn && !inNamesOut && !(o.says && i.says)) continue;

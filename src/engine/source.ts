@@ -1,13 +1,17 @@
 // Stored payments → the dashboard's source (DashboardSource), the step before buildDashboard. Pure: inputs in,
 // result out, no clock. The server runs it on its database rows (src/data/queries.ts → getDashboardSource, which
 // applies its icons and colours first); the iPhone app runs it on the payments it stores.
-import type { Category, Month, PaymentLink } from "../data/dashboard.js";
+import type { Category, Month, PaybackIgnored, PaymentLink } from "../data/dashboard.js";
 import type { DashboardSource, SourceTxn } from "./dashboard.js";
 import { foldPaypalConversions, isPaypalBankFunding } from "./paypal.js";
 import { daysInMonth, parseDay } from "./dates.js";
 import { cashView, countReceipts, withReceiptRows, type ReceiptRow } from "./receipts/count.js";
 import { countPaybacks } from "./paybacks.js";
 import { accountBalanceSeries } from "./balances.js";
+import { accountsTimeline, projectAccounts } from "./accounts.js";
+import { bookingDay, euroCents, type PhoneLedger } from "./phone-ledger.js";
+import { phonePayments } from "./phone-payments.js";
+import { reconcileMonths } from "./reconciliation.js";
 import { currencyCode, isEuro } from "../import/util.js";
 
 /** One stored payment, as plain JSON. */
@@ -35,6 +39,7 @@ export type SourcePayment = {
   raw?: unknown;
   /** The category's name (one of `categories`), or null while it has none. */
   category: string | null;
+  categorySource?: string | null;
   /** Names of the extra ("Add") categories it is also listed under; its amount is never counted twice. */
   tags?: string[];
   /** Hand-made links from money in to stored money out, in euros (positive, whole cents). */
@@ -43,6 +48,7 @@ export type SourcePayment = {
 
 /** A category on the person's list, with its look. */
 export type SourceCategory = {
+  id?: string;
   name: string; icon: string; color: string; excludeFromTotals: boolean;
   /** Its home side for category choices; without it the category's net decides. Ignored for transfers. */
   side?: "spend" | "income";
@@ -90,6 +96,7 @@ export type DashboardSourceInput = {
   receipts?: readonly SourceReceipt[];
   /** False: linked paybacks stay linked but come off no total; both payments count as booked. Default true. */
   subtractPaybacks?: boolean;
+  phoneLedger?: PhoneLedger;
 };
 
 /** The entry for payments without a category. The server's own look for the name follows it (CAT_META). */
@@ -118,17 +125,39 @@ export function unmatchedPaypalConversions(transactions: readonly SourcePayment[
   return counted(checked(transactions)).unmatched;
 }
 
+/** Validate proposed links or a restore against the entire ledger with all imports included. */
+export function validatePaybackLinks(input: DashboardSourceInput): PaybackIgnored[] {
+  const ordered = checked(input.transactions);
+  const ledger = input.phoneLedger;
+  const stored = ledger ? phonePayments(ordered, input.categories, "9999-12-31", {
+    ...ledger, excludedPaymentIds: [], importSpans: ledger.importSpans.map((span) => ({ ...span, isIncluded: true })),
+  }).rows : counted(ordered).rows;
+  return countPaybacks(ordered, stored, input.categories, false).ignored;
+}
+
 export function buildDashboardSource(input: DashboardSourceInput): DashboardSource {
   const today = parseDay(input.today);
   if (!today) throw new Error("today is not an ISO date (YYYY-MM-DD)");
-  const ordered = checked(input.transactions);
-  const stored = counted(ordered).rows;
-  const paybacks = countPaybacks(input.transactions, stored, input.categories, input.subtractPaybacks !== false);
+  const ledger = input.phoneLedger;
+  const excluded = new Set(ledger?.excludedPaymentIds);
+  const originals = ledger ? input.transactions.filter((p) => !excluded.has(p.id)) : input.transactions;
+  const ordered = checked(originals);
+  const cutoff = input.today.slice(0, 10);
+  const phone = ledger && phonePayments(ordered, input.categories, cutoff, ledger);
+  const stored = phone ? phone.rows : counted(ordered).rows;
+  const paybacks = countPaybacks(originals, stored, input.categories, input.subtractPaybacks !== false,
+    phone && ledger ? {
+      absent: new Set([...excluded, ...ordered.filter((p) => bookingDay(p) > cutoff).map((p) => p.id)]),
+      reclassified: new Set(phone.categoryChangedPaymentIds),
+      splitFx: new Set(phone.splitPurchaseIds),
+      omittedPayers: ledger.transferContext.filter((p) => excluded.has(p.id) && p.paysBack?.length),
+    } : undefined);
   const storedPayments = new Set(stored);
   // Receipts and cash entries (the phone's; the server never sends them, so its source stays as it was).
   const fromReceipts = input.receipts
     ? countReceipts(stored.filter((p) => foreignCurrency(p) === undefined), input.receipts,
-      new Set(input.transactions.map((p) => p.id)))
+      new Set((phone?.admitted ?? originals).map((p) => p.id)),
+      phone ? { today: cutoff, excludedPaymentIds: excluded } : undefined)
     : null;
   const payments: ReceiptRow[] = fromReceipts?.rows.length ? withReceiptRows(stored, fromReceipts.rows) : stored;
 
@@ -160,12 +189,13 @@ export function buildDashboardSource(input: DashboardSourceInput): DashboardSour
   const transactions: SourceTxn[] = payments.map((p) => ({
     id: p.id,
     date: p.date.slice(0, 10),
-    amount: p.amount,
+    amount: phone && isEuro(p.currency) ? euroCents(p.amount) / 100 : p.amount,
     categoryName: categoryOf(p) ?? UNCATEGORISED.name,
     tags: [...(p.tags ?? [])], // extra ("Add") categories: shown there, never re-summed into totals
     place: p.counterparty || p.description,
     city: p.city ?? "",
     ...(foreignCurrency(p) !== undefined ? { uncountedCurrency: foreignCurrency(p) } : {}),
+    ...(storedPayments.has(p) && phone?.effectiveTopUps.has(p.id) ? { paypalTopUp: true as const } : {}),
     // Receipts only (briefs 30, 32): marks only when receipts are given, so the server's JSON stays as it was.
     ...(p.receiptId !== undefined ? { receiptId: p.receiptId } : {}),
     ...(p.provisional ? { provisional: true } : {}),
@@ -177,29 +207,52 @@ export function buildDashboardSource(input: DashboardSourceInput): DashboardSour
 
   // --- month list spanning the data range; the current month is partial ---
   const months: Month[] = [];
-  if (payments.length) {
-    const first = parseDay(payments[0].date)!;
-    const last = parseDay(payments[payments.length - 1].date)!;
+  const spans = ledger?.importSpans.filter((span) => span.firstDay <= cutoff) ?? [];
+  const countedMonths = new Set(phone ? transactions.flatMap((row) =>
+    row.uncountedCurrency === undefined ? [row.date.slice(0, 7)] : []) : []);
+  const barMonthKeys: string[] = [];
+  const boundaryDays = phone ? [
+    ...payments.map(bookingDay), ...phone.admitted.map(bookingDay),
+    ...spans.flatMap((span) => [span.firstDay, span.lastDay > cutoff ? cutoff : span.lastDay]),
+  ].sort() : [];
+  const firstDay = phone ? boundaryDays[0] : payments[0]?.date;
+  const lastDay = phone ? boundaryDays.at(-1) : payments.at(-1)?.date;
+  if (firstDay && lastDay) {
+    const first = parseDay(firstDay)!;
+    const last = parseDay(lastDay)!;
     let y = first.y, m = first.m - 1; // m: 0–11 from here on, as in Month
     while (y < last.y || (y === last.y && m <= last.m - 1)) {
       const isCurrent = y === today.y && m === today.m - 1;
+      const key = `${y}-${pad(m + 1)}`;
+      const covering = spans.filter((span) => span.firstDay.slice(0, 7) <= key && span.lastDay.slice(0, 7) >= key);
+      const included = covering.some((span) => span.isIncluded);
+      const leftOut = covering.length > 0 && !included;
+      if (phone && (included || (!leftOut && countedMonths.has(key)))) barMonthKeys.push(key);
       months.push({
-        key: `${y}-${pad(m + 1)}`,
+        key,
         label: `${MONTH_ABBR[m]} ${y}`,
         short: MONTH_ABBR[m],
         year: y, month: m,
         days: isCurrent ? today.d : daysInMonth(y, m + 1),
         partial: isCurrent,
+        ...(phone ? { coverage: leftOut ? "leftOut" as const : "normal" as const } : {}),
       });
       m++; if (m > 11) { m = 0; y++; }
     }
   }
 
   // Balances use original bookings, before funding, currency, receipt or spending adjustments.
-  const balances = accountBalanceSeries(input.transactions, months);
+  let balances;
+  if (phone && ledger) {
+    const timeline = accountsTimeline(phone.admitted, ledger, months, cutoff);
+    const { reconciliation, transfersByMonth } = reconcileMonths(timeline.months, phone.admitted, stored,
+      transactions, input.categories, phone.funding, phone.timing);
+    balances = projectAccounts(phone.admitted, ledger, months, timeline, cutoff, reconciliation, transfersByMonth);
+  } else balances = accountBalanceSeries(input.transactions, months);
 
   return {
     categories, months, transactions, ...balances,
+    ...(phone ? { barMonthKeys, categoryChangedPaymentIds: phone.categoryChangedPaymentIds, suspendedPaybacks: paybacks.suspended } : {}),
     databaseCategoryNames: input.categories.map((c) => c.name),
     // The Cash page (brief 32): a view, counted nowhere.
     ...(fromReceipts ? { cash: cashView(fromReceipts, (category) => nameOf(category) ?? UNCATEGORISED.name) } : {}),

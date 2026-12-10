@@ -1060,3 +1060,63 @@ test("Combined bookings only decorate standalone entries and are independent of 
   }
   assert.ok(trailingExtensions > 0 && priceReductions > 0);
 });
+
+test("phone averages and default periods skip omitted-only middle and edge months but retain their Cash entries", async () => {
+  const { buildDashboardSource, buildDashboard: buildPhone, buildLedgerDashboard } = await import("./index.js");
+  const dates = ["2026-02-02", "2026-04-02", "2026-06-02"];
+  const transactions = dates.map((date, index) => ({
+    id: date, externalId: date, date, accountId: "bank", amount: -(index + 1) * 10, currency: "EUR",
+    category: null, description: "Fictional shop",
+  }));
+  const spans = ["01", "02", "03", "04", "05", "06", "07"].map((month) => ({
+    accountId: "bank", source: "bank" as const, firstDay: `2026-${month}-01`, lastDay: `2026-${month}-29`,
+    isIncluded: ["02", "04", "06"].includes(month),
+  }));
+  spans[1].lastDay = "2026-02-28";
+  const source = buildDashboardSource({
+    today: "2026-08-03", transactions, categories: [],
+    receipts: [{ id: "independent", date: "2026-03-05", currency: "EUR", total: 53.43, method: "cash",
+      category: null, shop: "Fictional shop", kind: "manual", paymentId: null }],
+    phoneLedger: { accounts: [], transferContext: [], excludedPaymentIds: [],
+      importSpans: [...spans, { ...spans[4], isIncluded: true }] },
+  });
+  const dashboard = buildPhone(source);
+  assert.deepEqual(dashboard.months.map((month) => month.coverage),
+    ["leftOut", "normal", "leftOut", "normal", "normal", "normal", "leftOut"]);
+  assert.deepEqual(dashboard.overview.barMonthKeys, ["2026-02", "2026-04", "2026-05", "2026-06"]);
+  assert.equal(dashboard.byMonth["2026-03"].expense, 53.43);
+  assert.equal(dashboard.cash!.months["2026-03"].spent, 53.43);
+  assert.deepEqual(monthlyAverage(dashboard, "expenses"),
+    { cents: 1500, amount: 15, count: 4, first: "2026-02", last: "2026-06" });
+  assert.equal(buildLedgerDashboard(source, transactions, undefined, "2026-08-03").currentMonth, "2026-06");
+});
+
+test("months with only normalised-away PayPal rows need included coverage for bars and averages", async () => {
+  const { buildDashboardSource, buildDashboard: buildPhone } = await import("./index.js");
+  const raw = { Type: "General Currency Conversion", "Reference Txn ID": "may" };
+  const transactions = [
+    { id: "jan", date: "2026-01-03", amount: -10 },
+    { id: "funding", date: "2026-02-03", amount: 10, description: "General Card Deposit" },
+    { id: "mar", date: "2026-03-03", amount: -20 },
+    { id: "eur", date: "2026-04-03", amount: -5, raw },
+    { id: "may", date: "2026-05-03", amount: -6, currency: "USD" },
+  ].map((row) => ({ accountId: "paypal", currency: "EUR", category: null, description: "Fictional shop", externalId: row.id, ...row }));
+  const run = (included: boolean) => buildPhone(buildDashboardSource({
+    today: "2026-06-02", categories: [], transactions,
+    phoneLedger: {
+      accounts: [], transferContext: [], excludedPaymentIds: [],
+      importSpans: included ? [{
+        source: "paypal", accountId: "paypal", firstDay: "2026-02-01", lastDay: "2026-04-30", isIncluded: true,
+      }] : [],
+    },
+  }));
+  const withoutSpans = run(false);
+  assert.deepEqual(withoutSpans.overview.barMonthKeys, ["2026-01", "2026-03", "2026-05"]);
+  assert.deepEqual(monthlyAverage(withoutSpans, "expenses"),
+    { cents: 1167, amount: 11.67, count: 3, first: "2026-01", last: "2026-05" });
+  assert.equal(withoutSpans.accounts!.months["2026-02"].bookedChangeCents, 1000);
+  assert.equal(withoutSpans.accounts!.months["2026-04"].paypalFoldingTimingCents, -500);
+  const withSpans = run(true);
+  assert.deepEqual(withSpans.overview.barMonthKeys, ["2026-01", "2026-02", "2026-03", "2026-04", "2026-05"]);
+  assert.equal(monthlyAverage(withSpans, "expenses")?.cents, 700);
+});

@@ -291,3 +291,39 @@ test("receipt counting and matching use the same currency rules as payments", ()
   assert.equal(dashboards([], [{ ...receipt, currency: "chf" }]).ledger.total.expense, 0);
   assert.equal(matchReceipt(receipt, [{ id: "payment", date: receipt.date, currency: "EUR", amount: -24 }]).exact, "payment");
 });
+
+test("an identified PayPal FX set split by admission or today keeps only its actual EUR movement", () => {
+  const raw = { Type: "General Currency Conversion", "Reference Txn ID": "purchase" };
+  const purchase: SourcePayment = {
+    id: "buy", externalId: "purchase", date: "2026-04-30", amount: -24, currency: "USD",
+    category: "Membership", description: "Fictional shop", accountId: "wallet",
+  };
+  const eur = { ...purchase, id: "eur", externalId: "eur", date: "2026-05-01", amount: -20.01, currency: "EUR", category: "Transfer", raw };
+  const usd = { ...eur, id: "usd", externalId: "usd", currency: "USD", amount: 24 };
+  const unrelated = { ...eur, id: "unrelated", externalId: "unrelated", raw: {}, category: "Membership" };
+  const phoneLedger = {
+    transferContext: [purchase, eur, usd, unrelated].map((row) => ({ ...row, account: row.accountId, source: "paypal" as const })),
+    accounts: [], importSpans: [], excludedPaymentIds: [],
+  };
+  const run = (today: string, transactions: SourcePayment[], excludedPaymentIds: string[] = []) =>
+    buildDashboard(buildDashboardSource({ today, transactions, categories, phoneLedger: { ...phoneLedger, excludedPaymentIds } }));
+  const before = run("2026-04-30", [purchase, eur, usd]);
+  assert.equal(before.total.expense, 0);
+  assert.equal(before.accounts!.latest.accountCount, 0);
+  assert.deepEqual(before.transactions.map((row) => row.id), ["buy"]);
+  const after = run("2026-05-02", [purchase, eur, usd]);
+  assert.equal(after.byMonth["2026-04"].expense, 20.01);
+  assert.equal(after.accounts!.months["2026-05"].paypalFoldingTimingCents, -2001);
+  assert.equal(after.accounts!.months["2026-04"].paypalFoldingTimingCents, 2001);
+  for (const [admitted, except] of [[[eur, usd], ["buy"]], [[purchase, eur], ["usd"]]] as const) {
+    const split = run("2026-05-02", [...admitted, unrelated], [...except]);
+    assert.equal(split.total.expense, 20.01, "no link is inferred for the unrelated equal booking");
+    assert.equal(split.accounts!.months["2026-05"].bookedChangeCents, -4002);
+    assert.equal(split.accounts!.months["2026-05"].paypalFoldingTimingCents, -2001);
+    assert.equal(split.accounts!.months["2026-05"].ownTransfersCents, 0);
+  }
+  const futurePurchase = { ...purchase, date: "2026-05-02" };
+  const splitByTomorrow = run("2026-05-01", [futurePurchase, eur, usd]);
+  assert.equal(splitByTomorrow.total.expense, 0);
+  assert.equal(splitByTomorrow.accounts!.months["2026-05"].paypalFoldingTimingCents, -2001);
+});

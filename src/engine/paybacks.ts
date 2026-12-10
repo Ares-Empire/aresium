@@ -3,21 +3,29 @@
 import type { PaybackIgnored, PaybackMarks } from "../data/dashboard.js";
 import { isEuro } from "../import/util.js";
 import { isCashWithdrawal } from "./receipts/count.js";
+import type { SuspendedPayback } from "./phone-ledger.js";
 import type { SourceCategory, SourcePayment } from "./source.js";
 
 const cents = (amount: number) => Math.round(amount * 100);
+const validAmount = (amount: number) => Number.isFinite(amount) && amount > 0
+  && cents(amount) > 0 && Number.isSafeInteger(cents(amount)) && Math.abs(amount - cents(amount) / 100) <= 1e-9;
 const compare = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
 
 /** `subtract` false keeps every link and its limits, but both payments count as the bank booked them (no `counted`). */
 export function countPaybacks(
   originals: readonly SourcePayment[], stored: readonly SourcePayment[], categories: readonly SourceCategory[],
   subtract = true,
-): { marks: Map<string, PaybackMarks>; ignored: PaybackIgnored[] } {
+  live?: {
+    absent: ReadonlySet<string>; reclassified: ReadonlySet<string>; splitFx: ReadonlySet<string>;
+    omittedPayers: readonly Pick<SourcePayment, "id" | "paysBack">[];
+  },
+): { marks: Map<string, PaybackMarks>; ignored: PaybackIgnored[]; suspended: SuspendedPayback[] } {
   const marks = new Map<string, PaybackMarks>();
   const ignored: PaybackIgnored[] = [];
   const payers = originals.filter((p) => p.paysBack?.length).sort((a, b) =>
     compare(a.date.slice(0, 10), b.date.slice(0, 10)) || compare(a.id, b.id));
-  if (!payers.length) return { marks, ignored };
+  const suspended: SuspendedPayback[] = [];
+  if (!payers.length && !live?.omittedPayers.length) return { marks, ignored, suspended };
   // Only stored, counted payments can be either end: receipts and covered cash rows never enter this map.
   const byId = new Map(stored.map((p) => [p.id, p]));
   const originalIds = new Set(originals.map((p) => p.id));
@@ -25,24 +33,50 @@ export function countPaybacks(
   const isTransfer = (p: SourcePayment) => p.category != null && transfers.has(p.category);
   const received = new Map<string, number>();
 
+  const handleInactive = (
+    from: string, link: { payment: string; amount: number }, inactive: boolean,
+  ) => {
+    if (!live) return false;
+    const to = link.payment;
+    if (!originalIds.has(to) && !live.absent.has(to)) ignored.push({ from, to, reason: "target-missing" });
+    else if (!validAmount(link.amount)) ignored.push({ from, to, reason: "invalid-amount" });
+    else if (inactive) suspended.push({ from, to });
+    else return false;
+    return true;
+  };
+
+  for (const original of live?.omittedPayers ?? []) for (const link of original.paysBack ?? []) {
+    handleInactive(original.id, link, true);
+  }
+
   for (const original of payers) {
     const payer = byId.get(original.id);
     const payerReason = !payer ? "payer-not-counted" : payer.amount <= 0 ? "payer-not-money-in"
       : isTransfer(payer) ? "payer-transfer" : !isEuro(payer.currency) ? "payer-not-euros" : null;
+    const payerInactive = live?.absent.has(original.id)
+      || (payerReason === "payer-transfer" && live?.reclassified.has(original.id))
+      || (payerReason === "payer-not-euros" && live?.splitFx.has(original.id));
     if (!payer || payerReason) {
-      for (const link of original.paysBack!) ignored.push({ from: original.id, to: link.payment, reason: payerReason ?? "payer-not-counted" });
+      for (const link of original.paysBack!) {
+        if (handleInactive(original.id, link, !!payerInactive)) continue;
+        ignored.push({ from: original.id, to: link.payment, reason: payerReason ?? "payer-not-counted" });
+      }
       continue;
     }
     let paid = 0;
     for (const link of original.paysBack!) {
       const target = byId.get(link.payment);
+      const targetInactive = live?.absent.has(link.payment)
+        || (target && target.amount < 0 && (
+          (isTransfer(target) && live?.reclassified.has(link.payment)) || live?.splitFx.has(link.payment)
+        ));
+      if (handleInactive(original.id, link, !!targetInactive)) continue;
       const reason: PaybackIgnored["reason"] | null = !target ? (originalIds.has(link.payment) ? "target-not-counted" : "target-missing")
         : target.amount >= 0 ? "target-not-money-out"
         : isTransfer(target) ? "target-transfer"
         : isCashWithdrawal(target) ? "target-withdrawal"
         : !isEuro(target.currency) ? "target-not-euros"
-        : !Number.isFinite(link.amount) || link.amount <= 0 || cents(link.amount) <= 0 || !Number.isSafeInteger(cents(link.amount))
-          || Math.abs(link.amount - cents(link.amount) / 100) > 1e-9 ? "invalid-amount" : null;
+        : !validAmount(link.amount) ? "invalid-amount" : null;
       if (!target || reason) {
         ignored.push({ from: original.id, to: link.payment, reason: reason ?? "target-missing" });
         continue;
@@ -65,5 +99,5 @@ export function countPaybacks(
       marks.set(target.id, targetMarks);
     }
   }
-  return { marks, ignored };
+  return { marks, ignored, suspended };
 }

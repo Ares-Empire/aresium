@@ -304,3 +304,66 @@ test("switched off, the limits of a link are the same as switched on", () => {
   assert.deepEqual(off.paybacksIgnored, on.paybacksIgnored);
   assert.deepEqual(off.transactions.find((p) => p.id === "back")?.paysBack, [link("meal", 50)]);
 });
+
+test("phone dormant links adjust no amounts, their errors stay visible and writes validate the full ledger", async () => {
+  const { buildDashboard: buildPhone, validatePaybackLinks } = await import("./index.js");
+  const phoneLedger = { transferContext: [], accounts: [], excludedPaymentIds: ["omitted"], importSpans: [] };
+  const transactions = [
+    pay("included", 18, "2026-02-02", { accountId: "bank", paysBack: [link("omitted", 12), link("missing", 1)] }),
+    pay("future", -5, "2026-02-05", { accountId: "bank" }),
+    pay("payer", 8, "2026-02-03", { accountId: "bank", paysBack: [link("future", 7)] }),
+    pay("future-payer", 9, "2026-02-05", { accountId: "bank", paysBack: [link("omitted", 2)] }),
+  ];
+  const input = { categories, today: "2026-02-04", transactions, phoneLedger };
+  const live = buildPhone(buildDashboardSource(input));
+  assert.deepEqual(live.suspendedPaybacks, [
+    { from: "included", to: "omitted" }, { from: "payer", to: "future" }, { from: "future-payer", to: "omitted" },
+  ]);
+  assert.deepEqual(live.paybacksIgnored, [{ from: "included", to: "missing", reason: "target-missing" }]);
+  assert.deepEqual([live.total.expense, live.total.income, live.accounts!.months["2026-02"].paybackAdjustmentCents], [0, 26, 0]);
+  const allIn = { ...input, phoneLedger: { ...phoneLedger, excludedPaymentIds: [] },
+    transactions: [...transactions, pay("omitted", -14, "2026-01-12", { accountId: "bank" })] };
+  assert.deepEqual(validatePaybackLinks(allIn), [
+    { from: "included", to: "missing", reason: "target-missing" }, { from: "payer", to: "future", reason: "clamped", amount: 2 },
+  ]);
+});
+
+test("a bank debit promoted to a covered PayPal transfer suspends its existing link", async () => {
+  const { buildDashboard: buildPhone, validatePaybackLinks } = await import("./index.js");
+  const input: DashboardSourceInput = {
+    today: "2026-02-04",
+    categories: [...categories, { id: "own-transfers", name: "Own transfers", icon: "Tag", color: "#123456", excludeFromTotals: true }],
+    transactions: [
+      pay("debit", -62, "2026-02-02", { accountId: "bank", counterparty: "PayPal", categorySource: "learned" }),
+      pay("shared", 31.01, "2026-02-03", { accountId: "bank", paysBack: [link("debit", 31.01)] }),
+    ],
+    phoneLedger: { transferContext: [], accounts: [], excludedPaymentIds: [], importSpans: [
+      { accountId: "paypal", firstDay: "2026-02-02", lastDay: "2026-02-02", source: "paypal", isIncluded: true },
+    ] },
+  };
+  const live = buildPhone(buildDashboardSource(input));
+  assert.deepEqual(live.suspendedPaybacks, [{ from: "shared", to: "debit" }]);
+  assert.equal(live.paybacksIgnored, undefined);
+  assert.equal(live.total.income, 31.01);
+  assert.equal(live.accounts!.months["2026-02"].paybackAdjustmentCents, 0);
+  assert.deepEqual(validatePaybackLinks(input), [{ from: "shared", to: "debit", reason: "target-transfer" }]);
+});
+
+test("omitted payers report suspensions and invalid targets without contributing to the live ledger", async () => {
+  const { buildDashboard: buildPhone, validatePaybackLinks } = await import("./index.js");
+  const target = pay("meal", -50, "2026-02-01", { accountId: "bank" });
+  const omitted = pay("back", 30, "2026-02-02", { accountId: "bank", paysBack: [
+    link("meal", 20.01), link("missing", 1), link("meal", 0.001),
+  ] });
+  const phoneLedger = { transferContext: [omitted], accounts: [], excludedPaymentIds: ["back"], importSpans: [] };
+  const input = { categories, today: "2026-02-04", transactions: [target], phoneLedger };
+  const live = buildPhone(buildDashboardSource(input));
+  assert.deepEqual(live.suspendedPaybacks, [{ from: "back", to: "meal" }]);
+  assert.deepEqual(live.paybacksIgnored, [
+    { from: "back", to: "missing", reason: "target-missing" }, { from: "back", to: "meal", reason: "invalid-amount" },
+  ]);
+  assert.deepEqual([live.total.expense, live.total.income, live.accounts!.months["2026-02"].bookedChangeCents], [50, 0, -5000]);
+  const accidentallyPresent = { ...input, transactions: [target, omitted] };
+  assert.deepEqual(buildPhone(buildDashboardSource(accidentallyPresent)), live);
+  assert.deepEqual(validatePaybackLinks(accidentallyPresent), live.paybacksIgnored);
+});

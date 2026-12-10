@@ -10,7 +10,7 @@ import { buildDashboard } from "../data/dashboard.js";
 import { DEFAULT_CATEGORIES } from "./categories.js";
 import * as engine from "./index.js";
 import { starterCategory } from "./sorting/starter-rules.js";
-import { buildDashboardSource, type SourceCategory, type SourcePayment, type SourceReceipt } from "./source.js";
+import { buildDashboardSource, type DashboardSourceInput, type SourceCategory, type SourcePayment, type SourceReceipt } from "./source.js";
 
 // ── Bank fixtures and optional receipts ─────────────────────────────────────────────────────────────────
 
@@ -410,4 +410,44 @@ test("the bundle counts receipts and cash entries as the engine does", () => {
   const direct = buildDashboardSource(input);
   assert.deepEqual(json(bundled.buildDashboardSource(input)), json(direct));
   assert.deepEqual(json(bundled.buildDashboard(bundled.buildDashboardSource(input))), json(buildDashboard(direct)));
+});
+
+test("phone cutoff leaves future receipts out of Cash and keeps an active receipt provisional until its booking", () => {
+  const date = "2026-04-10";
+  const withdrawal: SourcePayment = {
+    id: "cash", externalId: "cash", accountId: "bank", date, amount: -35.01, currency: "EUR",
+    description: "Geldautomat", category: null,
+  };
+  const make = (id: string, extra: Partial<SourceReceipt>): SourceReceipt => ({
+    id, date, method: "card", total: 30, currency: "EUR", category: null, paymentId: null, shop: "Fictional shop", ...extra,
+  });
+  const input: DashboardSourceInput = {
+    today: date, categories: [], transactions: [withdrawal, { ...withdrawal, id: "tomorrow", date: "2026-04-11", amount: -30 }],
+    receipts: [
+      make("future", { date: "2026-04-11", method: "cash", paidFrom: "cash" }),
+      make("joined-future", { paymentId: "tomorrow" }),
+      make("joined-excluded", { paymentId: "omitted" }),
+      make("cash-entry", { method: "cash", total: 12.21, paidFrom: "omitted" }),
+    ],
+    phoneLedger: { accounts: [], importSpans: [], transferContext: [], excludedPaymentIds: ["omitted"] },
+  };
+  const dashboard = engine.buildDashboard(buildDashboardSource(input));
+  assert.deepEqual(dashboard.transactions.map((row) => row.id), ["cash", "joined-future", "cash-entry", "cash:covered"]);
+  assert.equal(dashboard.transactions.find((row) => row.id === "joined-future")?.provisional, true);
+  assert.equal(dashboard.total.expense, 65.01);
+  assert.deepEqual(dashboard.cash!.months["2026-04"], { withdrawn: 35.01, spent: 12.21, received: 0, unaccounted: 22.8 });
+  assert.deepEqual(dashboard.cash!.movements.find((row) => row.id === "cash-entry")!.paidFrom, ["cash"]);
+  const month = dashboard.accounts!.months["2026-04"];
+  assert.deepEqual([month.bookedChangeCents, month.resultCents, month.receiptAndCashEntriesCents, month.coveredCashCents],
+    [-3501, -6501, 4221, -1221]);
+  const tomorrow = engine.buildDashboard(buildDashboardSource({ ...input, today: "2026-04-11" }));
+  assert.ok(tomorrow.transactions.some((row) => row.id === "tomorrow"));
+  assert.ok(!tomorrow.transactions.some((row) => row.id === "joined-future"));
+  assert.equal(tomorrow.total.expense, 65.01);
+  assert.equal(tomorrow.accounts!.months["2026-04"].bookedChangeCents, -6501);
+
+  for (const malformed of ["tomorrow", "2026-05-33"]) {
+    assert.throws(() => buildDashboardSource({ ...input, receipts: [make("bad-date", { date: malformed })] }),
+      /Receipt bad-date: the date is not an ISO date/);
+  }
 });
