@@ -19,7 +19,7 @@ export type { LocalPlacesData, LocalPlacesInput, LocalPlacesIndex, LocalPlaceMat
 export const version = "0.1.0";
 
 // ---- Dashboard source and own transfers (brief 12) ----
-export { buildDashboardSource } from "./source.js";
+export { buildDashboardSource, validatePaybackLinks } from "./source.js";
 export type { DashboardSourceInput, SourcePayment, SourceCategory, SourceReceipt } from "./source.js";
 export type { PaymentLink, PaybackMarks, PaybackIgnored } from "../data/dashboard.js";
 export { ownTransfers, OWN_TRANSFERS, paypalTopUps } from "./sorting/transfers.js";
@@ -82,3 +82,9 @@ export type { FixedCostMark, FixedCostEntry, FixedCostList } from "./fixed-costs
 export { paybackChoices, planPaybacks, applyPlan } from "./payback-plan.js";
 export { selectionSummary } from "./selection.js";
 export { quickSortGroups } from "./quick-sort.js";
+
+export type { Dashboard, DashboardSource, SourceTxn, Txn } from "./dashboard.js";
+export type { Month } from "../data/dashboard.js";
+export type { PhoneLedger, PhoneCoverage, ImportSpan, PhoneAccount, TypedBalance,
+  BalanceObservation, BalanceBreak, SuspendedPayback } from "./phone-ledger.js";
+export type { AccountsProjection, AccountsMonth, AccountsPoint, AccountBalanceRow, Reconciliation, TransferRow } from "./accounts.js";

@@ -107,3 +107,29 @@ export function accountBalanceSeries(payments: readonly SourcePayment[], months:
   const uncertain = closings.filter((row) => row.uncertain).map(({ date, accountId }) => ({ date, accountId }));
   return { balanceByDay, openingBalance, ...(uncertain.length ? { balanceUncertainDays: uncertain } : {}) };
 }
+
+/** Phone observations name the admitted booking and carry independent import provenance. */
+export function reliableDayClosing(
+  rows: readonly SourcePayment[], observations: ReadonlyMap<string, readonly number[]>,
+): number | null {
+  const values = rows.map((row) => [...new Set(observations.get(row.id))]);
+  if (values.every((value) => !value.length) || values.some((value) => value.length > 1)) return null;
+
+  if (rows.every((row) => Number.isSafeInteger(row.statementOrder))
+    && new Set(rows.map((row) => row.statementOrder)).size === rows.length) {
+    const ordered = rows.map((row, i) => ({ row, observed: values[i][0] }))
+      .sort((a, b) => a.row.statementOrder! - b.row.statementOrder!);
+    let balance: number | undefined;
+    for (const { row, observed } of ordered) {
+      if (balance !== undefined) balance += cents(row.amount);
+      if (observed === undefined) continue;
+      if (balance !== undefined && balance !== observed) return null;
+      balance = observed;
+    }
+    return balance ?? null;
+  }
+
+  if (values.some((value) => !value.length)) return null;
+  const derived = chainClosing(rows.map((row, i) => ({ ...row, balance: values[i][0] / 100 })));
+  return derived === null ? null : cents(derived);
+}

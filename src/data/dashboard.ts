@@ -2,6 +2,7 @@
 export type MonthKey = string;
 export interface Month {
   key: MonthKey; label: string; short: string; year: number; month: number; days: number; partial: boolean;
+  coverage?: "leftOut" | "normal";
 }
 export interface Category {
   name: string; icon: string; color: string; kind: "spend" | "income" | "transfer";
@@ -122,7 +123,14 @@ const UNSORTED = "Uncategorised";
 const isUnsorted = (categoryName: string) => !categoryName || categoryName === UNSORTED;
 const UNSORTED_META: Category = { name: UNSORTED, icon: "CircleHelp", color: "#9ca3af", kind: "spend" };
 
-export function buildDashboard(source: DashboardSource): Dashboard {
+export function resultSides(t: SourceTxn, isTransfer: boolean) {
+  // Cash covered by receipts lowers spending in the withdrawal's month.
+  const covered = t.coveredBy !== undefined;
+  return { spending: !isTransfer && (t.amount < 0 || covered), incoming: !isTransfer && t.amount > 0 && !covered };
+}
+
+export function buildDashboard(source: DashboardSource, integerCents = false): Dashboard {
+  const euros = integerCents ? (cents: number) => cents / 100 : money;
   const { months, categories, balanceByDay } = source;
   const catByName = new Map(categories.map((c) => [c.name, c]));
   // Recategorise choices for money in: income and transfer categories (and Tax).
@@ -166,9 +174,9 @@ export function buildDashboard(source: DashboardSource): Dashboard {
     const names = [...new Set([t.categoryName, ...tags])]
       .filter((name) => catByName.get(name)?.kind !== "transfer");
     // Sides decide the choices only. Each payment counts in the direction it went, including its tags.
-    const spending = !isTransfer && (t.amount < 0 || covered);
-    const incoming = !isTransfer && t.amount > 0 && !covered;
-    const amount = t.counted ?? t.amount;
+    const { spending, incoming } = resultSides(t, isTransfer);
+    const effectiveAmount = t.counted ?? t.amount;
+    const amount = integerCents ? Math.round(effectiveAmount * 100) : effectiveAmount;
     const categoriesIn = spending ? names : [];
     const buckets = incoming ? [...new Set(names.map((name) => isUnsorted(name) ? UNSORTED : name))] : [];
     const txn: Txn = {
@@ -215,24 +223,24 @@ export function buildDashboard(source: DashboardSource): Dashboard {
   }
 
   const categoryRows = (totals: Map<string, number>) => categories.filter((c) => c.kind !== "transfer")
-    .map((c) => ({ name: c.name, total: money(totals.get(c.name) ?? 0) }))
+    .map((c) => ({ name: c.name, total: euros(totals.get(c.name) ?? 0) }))
     .filter((c) => c.total > 0).sort((a, b) => b.total - a.total);
-  const incomeRows = (totals: Map<string, number>) => [...totals].map(([name, n]) => ({ name, total: money(n) }))
+  const incomeRows = (totals: Map<string, number>) => [...totals].map(([name, n]) => ({ name, total: euros(n) }))
     .filter((c) => c.total > 0).sort((a, b) => b.total - a.total);
-  total.expense = money(total.expense);
-  total.income = money(total.income);
+  total.expense = euros(total.expense);
+  total.income = euros(total.income);
   total.categories = categoryRows(categoryAll);
   total.incomeBuckets = incomeRows(incomeAll);
   months.forEach((m, i) => {
     const mo = byMonth[m.key];
-    mo.expense = money(mo.expense); mo.income = money(mo.income);
+    mo.expense = euros(mo.expense); mo.income = euros(mo.income);
     // Running total of money out through the month, summed before rounding (the widget's line).
     let running = 0;
-    mo.dayExpenseRunning = mo.dayExpense.map((v) => money(running += v));
-    mo.dayExpense = mo.dayExpense.map(money); mo.dayIncome = mo.dayIncome.map(money);
+    mo.dayExpenseRunning = mo.dayExpense.map((v) => euros(running += v));
+    mo.dayExpense = mo.dayExpense.map(euros); mo.dayIncome = mo.dayIncome.map(euros);
     mo.categories = categoryRows(categoryMonths[i]); mo.incomeBuckets = incomeRows(incomeMonths[i]);
   });
-  const roundSeries = (n: number) => money(Math.max(0, n));
+  const roundSeries = (n: number) => euros(Math.max(0, n));
   for (const map of [spend, income]) {
     for (const series of map.values()) {
       series.months = series.months.map(roundSeries);

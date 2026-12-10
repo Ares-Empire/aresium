@@ -504,3 +504,68 @@ test("structural results use the built-in category even when the person's list i
     { categoryId: OWN_TRANSFERS, source: "structural" }, { categoryId: OWN_TRANSFERS, source: "structural" },
   ]);
 });
+
+test("phone coverage uses separate included spans and settlement edges across sorting and display", () => {
+  const span = (firstDay: string, lastDay: string, isIncluded = true) =>
+    ({ accountId: "paypal", source: "paypal" as const, firstDay, lastDay, isIncluded });
+  const phoneCoverage = { today: "2026-04-15", importSpans: [
+    span("2026-01-03", "2026-01-18"), span("2026-01-13", "2026-01-20"),
+    span("2026-02-01", "2026-02-28", false), span("2026-04-01", "2026-04-30"),
+  ] };
+  const rows = ["2026-01-23", "2026-01-24", "2026-02-14", "2026-03-15", "2026-03-29", "2026-04-16"]
+    .map((date) => bank(date, -62, "PayPal Europe"));
+  const expected = [true, false, false, false, true, false];
+  assert.deepEqual(paypalTopUps(rows, phoneCoverage), expected);
+  assert.deepEqual(ownTransfers(rows, phoneCoverage).map(Boolean), expected);
+  assert.deepEqual(sortPayments(rows, { categories: all, phoneCoverage }).map((r) => r.categoryId === OWN_TRANSFERS), expected);
+  assert.deepEqual(paypalTopUps([...rows, paypalPurchase], { ...phoneCoverage, importSpans: [] }), Array(7).fill(false));
+});
+
+test("€62 spends from the PayPal purchase or the bank debit as imports change, preserving protected choices and pairs", () => {
+  const context = [
+    { ...bank("2026-02-03", -62, "PayPal Europe"), id: "bank" },
+    { ...paypal("2026-02-03", -62, "Fictional shop"), id: "purchase" },
+    { ...paypal("2026-02-03", 62, "", "Bank Deposit to PP Account"), id: "funding" },
+  ];
+  const own = { id: OWN_TRANSFERS, name: "Umbuchungen", icon: "Repeat", color: "#123456", excludeFromTotals: true };
+  const categories = [own, { id: "food", name: "Food", icon: "Tag", color: "#123456", excludeFromTotals: false }];
+  const transactions = context.map((r) => ({
+    ...r, accountId: r.account!, date: r.date!, amount: r.amount!, currency: "EUR", externalId: r.id, description: r.description!,
+    category: r.id === "purchase" ? "Food" : own.name, categorySource: "structural",
+  }));
+  function build(included: boolean, source = "structural", paired = false) {
+    return buildDashboard(buildDashboardSource({
+      today: "2026-02-08", categories,
+      transactions: (included ? transactions : transactions.slice(0, 1))
+        .map((row) => row.id === "bank" ? { ...row, categorySource: source } : row),
+      phoneLedger: {
+        importSpans: [{ firstDay: "2026-02-03", lastDay: "2026-02-03", isIncluded: included, source: "paypal", accountId: "paypal" }],
+        excludedPaymentIds: included ? [] : ["purchase", "funding"], accounts: [],
+        transferContext: paired ? [
+          { ...context[0], bookingText: "own account" },
+          { ...context[1] },
+          { ...context[2], bookingText: "own account" },
+        ] : context,
+      },
+    }));
+  }
+  const both = build(true);
+  assert.equal(both.total.expense, 62);
+  assert.deepEqual(both.transactions.map((row) => [row.id, row.paypalTopUp]), [["bank", true], ["purchase", undefined]]);
+  assert.equal(both.accounts!.months["2026-02"].bookedChangeCents, -6200);
+  assert.equal(both.accounts!.months["2026-02"].ownTransfersCents, 0);
+  assert.equal(both.accounts!.months["2026-02"].notCountedGrossCents, 12400);
+  const leftOut = build(false);
+  assert.equal(leftOut.total.expense, 62);
+  assert.deepEqual(leftOut.categoryChangedPaymentIds, ["bank"]);
+  assert.deepEqual(leftOut.transactions.map((row) => [row.id, row.categoryName, row.paypalTopUp]),
+    [["bank", "Uncategorised", undefined]]);
+  assert.equal(leftOut.accounts!.months["2026-02"].bookedChangeCents, -6200);
+  for (const source of ["manual", "single", "receipt"]) {
+    assert.equal(build(false, source).total.expense, 0);
+    assert.deepEqual(build(false, source).categoryChangedPaymentIds, []);
+  }
+  const paired = build(false, "structural", true);
+  assert.equal(paired.total.expense, 0);
+  assert.deepEqual(paired.categoryChangedPaymentIds, []);
+});

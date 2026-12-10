@@ -245,3 +245,36 @@ test("the bundle's transfer step and sorting equal the direct ones", () => {
   assert.deepEqual(sorted.map((r) => r.source === "structural"), [true, true, true, true, false, false, true, false, true]);
   assert.equal(sorted[7].source, "starter");
 });
+
+test("the standalone bundle publishes the phone JSON contract for sort, source, Accounts and validation", () => {
+  const input: engine.DashboardSourceInput = {
+    today: "2026-02-08", categories: [{ ...look("Own transfers", true), id: engine.OWN_TRANSFERS }, look("Groceries")],
+    transactions: [
+      pay("2026-02-08", -620.01, { id: "bank", accountId: "bank", category: "Own transfers", categorySource: "structural", counterparty: "PayPal" }),
+      pay("2026-02-09", 2, { id: "future", accountId: "bank", paysBack: [{ payment: "bank", amount: 1 }] }),
+    ],
+    phoneLedger: {
+      accounts: [{ id: "bank", typedBalance: { day: "2026-02-08", cents: 10001, currency: "EUR" } }],
+      excludedPaymentIds: [], transferContext: [],
+      importSpans: [{ accountId: "paypal", source: "paypal", firstDay: "2026-01-01", lastDay: "2026-01-04", isIncluded: false }],
+    },
+  };
+  const payload = json(input);
+  const source = bundled.buildDashboardSource(payload);
+  const dashboard = json(bundled.buildDashboard(json(source))) as engine.Dashboard;
+  assert.deepEqual(dashboard, json(engine.buildDashboard(engine.buildDashboardSource(input))));
+  assert.deepEqual(dashboard.categoryChangedPaymentIds, ["bank"]);
+  assert.deepEqual(dashboard.suspendedPaybacks, [{ from: "future", to: "bank" }]);
+  assert.deepEqual(dashboard.months.map((month) => month.coverage), ["leftOut", "normal"]);
+  assert.deepEqual(dashboard.overview.barMonthKeys, ["2026-02"]);
+  assert.deepEqual(dashboard.accounts!.latest.rows[0], {
+    accountId: "bank", balanceCents: 10001, changeCents: -62001, source: "typed", sourceDay: input.today,
+  });
+  assert.equal(dashboard.accounts!.months["2026-02"].resultCents, -62001);
+  assert.deepEqual(json(bundled.validatePaybackLinks(payload)), []);
+  const rows = [{ date: input.today, amount: -620.01, counterparty: "PayPal" }];
+  const phoneCoverage = { today: input.today, importSpans: input.phoneLedger!.importSpans };
+  assert.deepEqual(json(bundled.paypalTopUps(rows, phoneCoverage)), [false]);
+  assert.deepEqual(json(bundled.sortPayments(rows, { categories: [{ id: engine.OWN_TRANSFERS }], phoneCoverage })),
+    [{ categoryId: null, source: null }]);
+});

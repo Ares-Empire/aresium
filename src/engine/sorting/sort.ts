@@ -6,6 +6,7 @@ import { OWN_TRANSFERS, ownTransfers, type TransferPayment } from "./transfers.j
 import { findLocalPlace, resolveLocalPlaces, type LocalPlacesInput } from "./local-places.js";
 import { DEFAULT_CATEGORIES, BUILT_IN_CATEGORIES } from "../categories.js";
 import { tradeRepublicCardCategory, tradeRepublicCategory, tradeRepublicRow } from "./trade-republic.js";
+import type { PhoneCoverage } from "../phone-ledger.js";
 export type Learned = Readonly<Record<string, string>>;
 export type SortResult = { categoryId: string | null; source: "structural" | "learned" | "starter" | null };
 
@@ -32,11 +33,12 @@ function mentionsReimbursement(payment: SortingPayment): boolean {
 // Pass all of the person's payments: the transfer rules look across them.
 export function sortPayments(payments: readonly TransferPayment[], options: {
   categories: readonly { id: string }[]; learned?: Learned; localPlaces?: LocalPlacesInput | boolean;
+  phoneCoverage?: PhoneCoverage;
 }): SortResult[] {
   const localPlaces = resolveLocalPlaces(options.localPlaces);
   const allowed = new Set(options.categories.map((c) => c.id));
   const allStarterCategories = [...DEFAULT_CATEGORIES, ...BUILT_IN_CATEGORIES, ...options.categories];
-  const transfers = ownTransfers(payments);
+  const transfers = ownTransfers(payments, options.phoneCoverage);
   const provenTowns = new Set<string>();
   for (const payment of payments) for (const text of [payment.counterparty, payment.description, payment.bookingText]) {
     const card = text ? cardMerchant(text) : null;

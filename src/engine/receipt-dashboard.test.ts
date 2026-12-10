@@ -411,3 +411,31 @@ test("the bundle counts receipts and cash entries as the engine does", () => {
   assert.deepEqual(json(bundled.buildDashboardSource(input)), json(direct));
   assert.deepEqual(json(bundled.buildDashboard(bundled.buildDashboardSource(input))), json(buildDashboard(direct)));
 });
+
+test("phone cutoff leaves future receipts out of today's Cash, and excluded joins never become provisional", () => {
+  const date = "2026-04-10";
+  const withdrawal: SourcePayment = {
+    id: "cash", externalId: "cash", accountId: "bank", date, amount: -35.01, currency: "EUR",
+    description: "Geldautomat", category: null,
+  };
+  const make = (id: string, extra: Partial<SourceReceipt>): SourceReceipt => ({
+    id, date, method: "card", total: 30, currency: "EUR", category: null, paymentId: null, shop: "Fictional shop", ...extra,
+  });
+  const source = buildDashboardSource({
+    today: date, categories: [], transactions: [withdrawal, { ...withdrawal, id: "tomorrow", date: "2026-04-11" }],
+    receipts: [
+      make("future", { date: "2026-04-11", method: "cash", paidFrom: "cash" }),
+      make("joined-future", { paymentId: "tomorrow" }),
+      make("joined-excluded", { paymentId: "omitted" }),
+      make("cash-entry", { method: "cash", total: 12.21, paidFrom: "omitted" }),
+    ],
+    phoneLedger: { accounts: [], importSpans: [], transferContext: [], excludedPaymentIds: ["omitted"] },
+  });
+  const dashboard = engine.buildDashboard(source);
+  assert.deepEqual(dashboard.transactions.map((row) => row.id), ["cash", "cash-entry", "cash:covered"]);
+  assert.deepEqual(dashboard.cash!.months["2026-04"], { withdrawn: 35.01, spent: 12.21, received: 0, unaccounted: 22.8 });
+  assert.deepEqual(dashboard.cash!.movements.find((row) => row.id === "cash-entry")!.paidFrom, ["cash"]);
+  const month = dashboard.accounts!.months["2026-04"];
+  assert.deepEqual([month.bookedChangeCents, month.resultCents, month.receiptAndCashEntriesCents, month.coveredCashCents],
+    [-3501, -3501, 1221, -1221]);
+});

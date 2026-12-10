@@ -1060,3 +1060,33 @@ test("Combined bookings only decorate standalone entries and are independent of 
   }
   assert.ok(trailingExtensions > 0 && priceReductions > 0);
 });
+
+test("phone averages and default periods skip omitted-only middle and edge months but retain their Cash entries", async () => {
+  const { buildDashboardSource, buildDashboard: buildPhone, buildLedgerDashboard } = await import("./index.js");
+  const dates = ["2026-02-02", "2026-04-02", "2026-06-02"];
+  const transactions = dates.map((date, index) => ({
+    id: date, externalId: date, date, accountId: "bank", amount: -(index + 1) * 10, currency: "EUR",
+    category: null, description: "Fictional shop",
+  }));
+  const spans = ["01", "02", "03", "04", "05", "06", "07"].map((month) => ({
+    accountId: "bank", source: "bank" as const, firstDay: `2026-${month}-01`, lastDay: `2026-${month}-29`,
+    isIncluded: ["02", "04", "06"].includes(month),
+  }));
+  spans[1].lastDay = "2026-02-28";
+  const source = buildDashboardSource({
+    today: "2026-08-03", transactions, categories: [],
+    receipts: [{ id: "independent", date: "2026-03-05", currency: "EUR", total: 53.43, method: "cash",
+      category: null, shop: "Fictional shop", kind: "manual", paymentId: null }],
+    phoneLedger: { accounts: [], transferContext: [], excludedPaymentIds: [],
+      importSpans: [...spans, { ...spans[4], isIncluded: true }] },
+  });
+  const dashboard = buildPhone(source);
+  assert.deepEqual(dashboard.months.map((month) => month.coverage),
+    ["leftOut", "normal", "leftOut", "normal", "normal", "normal", "leftOut"]);
+  assert.deepEqual(dashboard.overview.barMonthKeys, ["2026-02", "2026-04", "2026-05", "2026-06"]);
+  assert.equal(dashboard.byMonth["2026-03"].expense, 53.43);
+  assert.equal(dashboard.cash!.months["2026-03"].spent, 53.43);
+  assert.deepEqual(monthlyAverage(dashboard, "expenses"),
+    { cents: 1500, amount: 15, count: 4, first: "2026-02", last: "2026-06" });
+  assert.equal(buildLedgerDashboard(source, transactions, undefined, "2026-08-03").currentMonth, "2026-06");
+});
