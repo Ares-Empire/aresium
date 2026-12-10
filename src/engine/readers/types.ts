@@ -11,6 +11,8 @@ export type BankTxn = Omit<NormalizedTxn, "bookingDate" | "valueDate"> & {
   // creditor or debtor account, MT940's ?31. Own transfers between the person's accounts are recognised by it.
   // Never part of the payment's id.
   counterpartyIban?: string;
+  // The statement supplied both balances and its bookings reconcile to the closing.
+  balanceChecked?: true;
 };
 
 export type BankFormat = "camt" | "mt940" | "paypal" | "csv";

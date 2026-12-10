@@ -216,11 +216,17 @@ test("CAMT from other banks: the bank reference or a hash, never the payer's End
   const camt053 = engine.readBankFile(await fixture("camt053-v08.xml"));
   assert.deepEqual(camt053.transactions.map((t) => t.counterparty), ["Fiktiv Werke GmbH", "Café Märchen", "Café Märchen", "Fiktiv Stadtwerke"]);
   assert.deepEqual(camt053.transactions.map((t) => t.balance), ["2300.00", "2296.80", "2293.60", "2257.20"]);
+  assert.ok(camt053.transactions.every((t) => t.balanceChecked === true));
   assert.equal(new Set(ids(camt053)).size, 4);
 });
-test("CAMT gives no balances when the entries do not add up to the closing balance", async () => {
-  const text = (await fixture("camt053-v08.xml")).toString("utf8").replace("<Amt Ccy=\"EUR\">2257.20</Amt>", "<Amt Ccy=\"EUR\">2257.21</Amt>");
-  assert.ok(engine.readBankText(text).transactions.every((t) => t.balance === undefined));
+test("CAMT gives no balances with a missing or mismatched closing", async () => {
+  const text = (await fixture("camt053-v08.xml")).toString("utf8");
+  const closing = '<Amt Ccy="EUR">2257.20</Amt>';
+  for (const replacement of ["", '<Amt Ccy="EUR">2257.21</Amt>']) {
+    const { transactions } = engine.readBankText(text.replace(closing, replacement));
+    assert.equal(transactions.length, 4);
+    assert.ok(transactions.every((t) => t.balance === undefined && t.balanceChecked === undefined));
+  }
 });
 test("MT940: German :86: subfields, reversals, the year boundary, balances, repeats", async () => {
   const file = engine.readBankFile(await fixture("mt940.sta"));
@@ -232,6 +238,16 @@ test("MT940: German :86: subfields, reversals, the year boundary, balances, repe
   assert.equal(reversal.amount, "19.99");
   assert.notEqual(coffee1.externalId, coffee2.externalId);
   assert.equal(file.transactions.at(-1)!.balance, "1398.60");
+  assert.ok(file.transactions.every((t) => t.balanceChecked === true));
+});
+test("MT940 gives no balances with a missing or mismatched closing", async () => {
+  const text = (await fixture("mt940.sta")).toString("utf8");
+  const closing = /^:62F:.*$/gm;
+  for (const replacement of ["", ":62F:C260107EUR1398,61"]) {
+    const { transactions } = engine.readBankText(text.replace(closing, replacement));
+    assert.equal(transactions.length, 6);
+    assert.ok(transactions.every((t) => t.balance === undefined && t.balanceChecked === undefined));
+  }
 });
 test("MT942 (intraday, not booked yet) statements are skipped", () => {
   const text = [":20:FICT", ":25:76050101/0000987654", ":28C:1", ":34F:EUR0,", ":13D:2602051200+0100",

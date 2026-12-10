@@ -18,7 +18,8 @@
         ":86:": "105?00FOLGELASTSCHRIFT?100931?20EREF+FICT-JAN-2026?21MREF+FICT-M-1?22CRED+DE98ZZZ09999999999?23SVWZ+Fiktiv Streaming Monat\n?24sabo Januar?30COBADEFFXXX?31DE34701500000000246810?32Fiktiv Streaming Deutschlan?33d GmbH"
       },
       "counterpartyIban": "DE34701500000000246810",
-      "balance": "230.01"
+      "balance": "230.01",
+      "balanceChecked": true
     },
     {
       "externalId": "cc9b43f678d5cdac6b46dab1",
@@ -32,7 +33,8 @@
         ":61:": "2601020102CR1200,00NTRFNONREF",
         ":86:": "166?00GUTSCHR. UEBERWEISUNG?100931?20SVWZ+Miete Januar Wohnung 3\n?32Fiktiv Mieterin"
       },
-      "balance": "1430.01"
+      "balance": "1430.01",
+      "balanceChecked": true
     },
     {
       "externalId": "2c502a5627b854ddb193acb4",
@@ -46,7 +48,8 @@
         ":61:": "2601050105DR3,20NMSCNONREF",
         ":86:": "005?00KARTENZAHLUNG?20Cafe Maerchen Musterstadt?21girocard"
       },
-      "balance": "1426.81"
+      "balance": "1426.81",
+      "balanceChecked": true
     },
     {
       "externalId": "16210cdd56a263f780a85e50",
@@ -60,7 +63,8 @@
         ":61:": "2601050105DR3,20NMSCNONREF",
         ":86:": "005?00KARTENZAHLUNG?20Cafe Maerchen Musterstadt?21girocard"
       },
-      "balance": "1423.61"
+      "balance": "1423.61",
+      "balanceChecked": true
     },
     {
       "externalId": "dc4f7a966c375d5fdd3c5fa4",
@@ -74,7 +78,8 @@
         ":61:": "2601060106RD19,99NRTINONREF",
         ":86:": "109?00RUECKLASTSCHRIFT?20SVWZ+Rueckgabe Lastschrift?32Fiktiv Streaming Deutschlan?33d GmbH"
       },
-      "balance": "1443.60"
+      "balance": "1443.60",
+      "balanceChecked": true
     },
     {
       "externalId": "2faa80703d147104bc916a4b",
@@ -88,7 +93,8 @@
         ":61:": "2601070107DR45,00NMSCNONREF",
         ":86:": "Bargeldauszahlung Automat Musterstadt"
       },
-      "balance": "1398.60"
+      "balance": "1398.60",
+      "balanceChecked": true
     }
   ],
   "skipped": 0,

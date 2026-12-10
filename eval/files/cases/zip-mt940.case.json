@@ -8,7 +8,7 @@
     "method": "original",
     "fixture": "mt940.sta",
     "reference": "mt940.sta.expected.json",
-    "sha256": "ebc6dc3d195cc2854c91583e63c467cbbddfa197a420374ba6899f0650f33634"
+    "sha256": "f45ffcfd8e492b314aea2a726010d2bac4833d4e72801792f32a7576a40ba3e7"
   },
   "expected": {
     "outcome": "read",

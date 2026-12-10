@@ -175,10 +175,13 @@ export function readCamt(xml: string): BankFile {
     // Balance after each booking, from the opening balance, when the bookings run in date order and add up to
     // the closing balance (otherwise none is given rather than a wrong one).
     const own = transactions.slice(start);
-    if (opening !== undefined && own.length > 0 && own.every((t, i) => i === 0 || own[i - 1].bookingDate <= t.bookingDate)) {
+    if (opening !== undefined && closing !== undefined && own.length > 0 && own.every((t, i) => i === 0 || own[i - 1].bookingDate <= t.bookingDate)) {
       let running = opening;
       const after = own.map((t) => (running = addAmounts(running, t.amount)));
-      if (closing === undefined || sameAmount(running, closing)) own.forEach((t, i) => { t.balance = after[i]; });
+      if (sameAmount(running, closing)) own.forEach((t, i) => {
+        t.balance = after[i];
+        t.balanceChecked = true;
+      });
     }
   }
 

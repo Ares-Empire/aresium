@@ -154,13 +154,16 @@ export function readMt940(text: string): BankFile {
   // Balance after each booking, from the opening balance, when the bookings run in date order and add up to the
   // closing balance (otherwise none is given rather than a wrong one).
   for (const [index, opening] of openings) {
-    if (intradayStatements.has(index)) continue;
+    const closing = closings.get(index);
+    if (closing === undefined || intradayStatements.has(index)) continue;
     const own = transactions.filter((t) => t.statement === index);
     if (!own.every((t, i) => i === 0 || own[i - 1].bookingDate <= t.bookingDate)) continue;
     let running = opening;
     const after = own.map((t) => (running = addAmounts(running, t.amount)));
-    const closing = closings.get(index);
-    if (own.length > 0 && (closing === undefined || sameAmount(running, closing))) own.forEach((t, i) => { t.balance = after[i]; });
+    if (sameAmount(running, closing)) own.forEach((t, i) => {
+      t.balance = after[i];
+      t.balanceChecked = true;
+    });
   }
 
   const ids = bookingIds(transactions.map((t) => t.idFields));
