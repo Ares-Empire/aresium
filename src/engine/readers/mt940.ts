@@ -40,7 +40,8 @@ function date6(value: string): string | null {
 const amountOf = (value: string) => parseAmountStrict(value.endsWith(",") ? `${value}00` : value, "de");
 
 // :60F: / :62F: "C240101EUR1234,56" → signed amount.
-function balanceOf(value: string): { amount: string; currency: string } | null {
+type Balance = { amount: string; currency: string };
+function balanceOf(value: string): Balance | null {
   const m = /^([CD])(\d{6})([A-Za-z]{3})([\d,]+)/.exec(value.trim());
   const amount = m ? amountOf(m[4]) : null;
   if (!m || !amount) return null;
@@ -99,7 +100,9 @@ export function readMt940(text: string): BankFile {
   const transactions: Pending[] = [];
   let iban: string | undefined, accountNumber = "", currency = "EUR", skipped = 0;
   let statement = -1, intraday = false;
-  const openings = new Map<number, string>(), closings = new Map<number, string>();
+  const openings = new Map<number, Balance>(), closings = new Map<number, Balance>();
+  const accountIds = new Set<string>(), unreadableStatements = new Set<number>();
+  const fundsCodes = new Map<number, Set<string>>();
   const intradayStatements = new Set<number>();
   let last: Pending | null = null;
 
@@ -108,6 +111,7 @@ export function readMt940(text: string): BankFile {
     if (field.tag === "end") { last = null; continue; }
     if (field.tag === "25") {
       const value = field.value.trim();
+      accountIds.add(value.replace(/\s/g, "").toUpperCase());
       iban ??= findIban(value);
       accountNumber ||= value.split("/").pop()!.replace(/[^0-9]/g, "");
     } else if (field.tag === "34F" || field.tag === "13D" || field.tag === "13") {
@@ -115,10 +119,10 @@ export function readMt940(text: string): BankFile {
       intradayStatements.add(statement);
     } else if (field.tag === "60F" || field.tag === "60M") {
       const bal = balanceOf(field.value);
-      if (bal) { openings.set(statement, bal.amount); currency = bal.currency; }
+      if (bal) { openings.set(statement, bal); currency = bal.currency; }
     } else if (field.tag === "62F" || field.tag === "62M") {
-      const bal = balanceOf(field.value);
-      if (bal) closings.set(statement, bal.amount);
+      const bal = field.tag === "62F" ? balanceOf(field.value) : null;
+      if (bal) closings.set(statement, bal);
       last = null;
     } else if (field.tag === "61") {
       last = null;
@@ -126,7 +130,16 @@ export function readMt940(text: string): BankFile {
       const m = LINE_61.exec(first.trim());
       const valueDate = m ? date6(m[1]) : null;
       const amount = m ? amountOf(m[5]) : null;
-      if (!m || !valueDate || !amount || intraday) { skipped++; continue; }
+      if (!m || !valueDate || !amount || intraday) {
+        skipped++;
+        if (!intraday) unreadableStatements.add(statement);
+        continue;
+      }
+      if (m[4]) {
+        const codes = fundsCodes.get(statement) ?? new Set<string>();
+        codes.add(m[4]);
+        fundsCodes.set(statement, codes);
+      }
       const debit = m[3] === "D" || m[3] === "RC"; // RC: a credit reversed
       last = {
         bookingDate: `${bookingDate(valueDate, m[2])}T00:00:00.000Z`,
@@ -151,16 +164,18 @@ export function readMt940(text: string): BankFile {
     }
   }
 
-  // Balance after each booking, from the opening balance, when the bookings run in date order and add up to the
-  // closing balance (otherwise none is given rather than a wrong one).
+  // Balances certify only a complete, single-account statement with a final closing in the same currency.
   for (const [index, opening] of openings) {
     const closing = closings.get(index);
-    if (closing === undefined || intradayStatements.has(index)) continue;
+    if (accountIds.size > 1 || closing?.currency !== currency || opening.currency !== currency
+        || intradayStatements.has(index) || unreadableStatements.has(index)) continue;
+    const codes = fundsCodes.get(index);
+    if (codes && (codes.size !== 1 || !codes.has(currency.slice(-1)))) continue;
     const own = transactions.filter((t) => t.statement === index);
-    if (!own.every((t, i) => i === 0 || own[i - 1].bookingDate <= t.bookingDate)) continue;
-    let running = opening;
+    if (!own.every((t, i) => t.currency === currency && (i === 0 || own[i - 1].bookingDate <= t.bookingDate))) continue;
+    let running = opening.amount;
     const after = own.map((t) => (running = addAmounts(running, t.amount)));
-    if (sameAmount(running, closing)) own.forEach((t, i) => {
+    if (sameAmount(running, closing.amount)) own.forEach((t, i) => {
       t.balance = after[i];
       t.balanceChecked = true;
     });

@@ -228,6 +228,39 @@ test("CAMT gives no balances with a missing or mismatched closing", async () => 
     assert.ok(transactions.every((t) => t.balance === undefined && t.balanceChecked === undefined));
   }
 });
+test("CAMT certifies a complete booked statement even when it skips a pending entry", async () => {
+  const text = (await fixture("camt053-v08.xml")).toString("utf8");
+  const inject = (entry: string) => engine.readBankText(text.replace("</Stmt>", `${entry}</Stmt>`));
+  const unreadable = inject("<Ntry><BookgDt><Dt>2026-02-06</Dt></BookgDt></Ntry>");
+  const pending = inject("<Ntry><Sts><Cd>PDNG</Cd></Sts><Amt Ccy=\"EUR\">9.00</Amt></Ntry>");
+  for (const file of [unreadable, pending]) {
+    assert.equal(file.skipped, 1);
+    assert.equal(file.transactions.length, 4);
+  }
+  assert.ok(unreadable.transactions.every(t => t.balance === undefined && t.balanceChecked === undefined));
+  assert.ok(pending.transactions.every(t => t.balanceChecked === true));
+});
+test("CAMT refuses anchors for an intermediate closing, mixed currencies or multiple accounts", async () => {
+  const text = (await fixture("camt053-v08.xml")).toString("utf8");
+  const otherAccount = text.match(/<Stmt>[\s\S]*?<\/Stmt>/)![0].replace("DE45760501010000987654", "DE55120300000000556699");
+  const multi = text.replace("</BkToCstmrStmt>", `${otherAccount}</BkToCstmrStmt>`);
+  const variants = [
+    text.replace("<Cd>CLBD</Cd>", "<Cd>ITBD</Cd>"),
+    text.replace('<Amt Ccy="EUR">500.00</Amt>', '<Amt Ccy="USD">500.00</Amt>'),
+    text.replace('<Amt Ccy="EUR">2257.20</Amt>', '<Amt Ccy="USD">2257.20</Amt>'),
+    text.replace(/(<Ntry>[\s\S]*?<Amt Ccy=")EUR/, "$1USD"),
+    text.replace("<Ccy>EUR</Ccy>", "<Ccy>USD</Ccy>"),
+  ];
+  for (const variant of variants) {
+    const file = engine.readBankText(variant);
+    assert.equal(file.transactions.length, 4);
+    assert.ok(file.transactions.every(t => t.balance === undefined && t.balanceChecked === undefined));
+  }
+  const file = engine.readBankText(multi);
+  assert.equal(file.account?.iban, "DE45760501010000987654");
+  assert.equal(file.transactions.length, 8);
+  assert.ok(file.transactions.every(t => t.balance === undefined && t.balanceChecked === undefined));
+});
 test("MT940: German :86: subfields, reversals, the year boundary, balances, repeats", async () => {
   const file = engine.readBankFile(await fixture("mt940.sta"));
   const [first, , coffee1, coffee2, reversal] = file.transactions;
@@ -248,6 +281,31 @@ test("MT940 gives no balances with a missing or mismatched closing", async () =>
     assert.equal(transactions.length, 6);
     assert.ok(transactions.every((t) => t.balance === undefined && t.balanceChecked === undefined));
   }
+});
+test("MT940 requires every booked entry and a final closing in the statement currency", async () => {
+  const text = (await fixture("mt940.sta")).toString("utf8");
+  const cases = [
+    [text.replace(":62F:C260102", ":61:FICTIONAL-UNREADABLE\n:62F:C260102"), 1],
+    [text.replace(":62F:C260102", ":62M:C260102"), 0],
+    [text.replace(":62F:C260102EUR", ":62F:C260102USD"), 0],
+    [text.replace(":60F:C251230EUR", ":60F:C251230USD"), 0],
+    [text.replace("0102DR19,99", "0102DD19,99"), 0],
+  ] as const;
+  for (const [variant, skipped] of cases) {
+    const file = engine.readBankText(variant);
+    assert.equal(file.transactions.length, 6);
+    assert.equal(file.skipped, skipped);
+    assert.ok(file.transactions.slice(0, 2).every(t => t.balance === undefined && t.balanceChecked === undefined));
+    assert.ok(file.transactions.slice(2).every(t => t.balanceChecked === true));
+  }
+});
+test("MT940 certifies neither account in a multi-account file", async () => {
+  const text = (await fixture("mt940.sta")).toString("utf8");
+  const account = ":25:76050101/0000987654";
+  const second = text.lastIndexOf(account);
+  const file = engine.readBankText(text.slice(0, second) + text.slice(second).replace(account, ":25:76050101/1234567890"));
+  assert.equal(file.transactions.length, 6);
+  assert.ok(file.transactions.every(t => t.balance === undefined && t.balanceChecked === undefined));
 });
 test("MT942 (intraday, not booked yet) statements are skipped", () => {
   const text = [":20:FICT", ":25:76050101/0000987654", ":28C:1", ":34F:EUR0,", ":13D:2602051200+0100",
