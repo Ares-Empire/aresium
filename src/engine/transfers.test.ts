@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { BUILT_IN_CATEGORIES, DEFAULT_CATEGORIES, buildDashboard, learn, ownTransfers, OWN_TRANSFERS, sortPayments, type TransferPayment } from "./index.js";
+import { BUILT_IN_CATEGORIES, DEFAULT_CATEGORIES, buildDashboard, learn, ownTransfers, OWN_TRANSFERS, paypalTopUps, sortPayments, type TransferPayment } from "./index.js";
 import { isPaypalBankLine, isPaypalFundingRow, saysOwnTransfer } from "./sorting/transfers.js";
 import { buildDashboardSource } from "./source.js";
 
@@ -46,6 +46,29 @@ test("a shorter PayPal export covers only its date range plus three settlement d
   assert.deepEqual(ownTransfers([...payments].reverse()), [...ownTransfers(payments)].reverse());
   assert.deepEqual(ownTransfers([{ ...bankLine("2026-04-03"), amount: 19, source: undefined }, ...exports])[0], { rule: "paypal" });
   assert.equal(ownTransfers([{ ...bankLine("2026-04-04"), amount: 19 }, ...exports])[0], null);
+});
+
+test("a top-up is the bank's PayPal line out within the PayPal export's dates: the PayPal row is the purchase", () => {
+  const payments = [
+    bankPaypalLine, // the bank paying PayPal for the purchase below
+    paypalPurchase, // the purchase itself, in PayPal's export
+    bank("2026-02-05", 18.9, "PayPal Europe S.a.r.l. et Cie S.C.A", "PayPal Auszahlung"), // money back from PayPal
+    bank("2026-02-05", -3.49, "REWE Markt", "Kartenzahlung"), // an ordinary bank payment
+    paypal("2026-02-04", 18.9, "Märchenladen", "Bankgutschrift auf PayPal-Konto"), // PayPal's own funding row
+    paypal("2026-02-06", -40, "", "Von Nutzer eingeleitete Abbuchung"), // PayPal's own withdrawal to the bank
+    bank("2026-02-06", -7.5, "Paypalooza", "Kartenzahlung"), // a shop whose name only starts like PayPal
+    bank("2026-04-01", -12, "PayPal Europe", "Ihr Einkauf bei Fiktivladen"), // outside the export's dates
+  ];
+  assert.deepEqual(paypalTopUps(payments), [true, false, false, false, false, false, false, false]);
+  // Every top-up is one of rule 1's own transfers; the line outside the dates is not (it is the only record).
+  const rules = ownTransfers(payments);
+  paypalTopUps(payments).forEach((topUp, index) => { if (topUp) assert.deepEqual(rules[index], { rule: "paypal" }); });
+  assert.equal(rules[7], null);
+  // Without PayPal's export the bank line is the purchase, not a top-up; nor without a date or an amount.
+  assert.deepEqual(paypalTopUps([bankPaypalLine]), [false]);
+  assert.deepEqual(paypalTopUps([{ ...bankPaypalLine, date: undefined }, paypalPurchase]), [false, false]);
+  assert.deepEqual(paypalTopUps([{ ...bankPaypalLine, amount: undefined }, paypalPurchase]), [false, false]);
+  assert.deepEqual(paypalTopUps([]), []);
 });
 
 test("missing or invalid dates cannot establish PayPal bank coverage; its own funding still stands alone", () => {
