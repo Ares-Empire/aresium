@@ -751,7 +751,7 @@ test("aresium.de/app is the one address for the app: the App Store since the rel
   assert.doesNotMatch(front.body, /class="button"/, "the badge replaces the request button");
   assert.match(front.body, /<a href="\/demo">Try it in the browser<\/a>/);
   assert.doesNotMatch(front.body, /noindex/, "the app's page may be found");
-  for (const shot of ["01-numbers", "02-overview", "03-import", "04-payment"]) {
+  for (const shot of ["01-month", "02-import", "03-private", "04-shop", "05-fixed-costs", "06-paid-back"]) {
     assert.match(front.body, new RegExp(`<img src="/site/${shot}.jpg"`));
     const file = await request(`/site/${shot}.jpg`);
     assert.equal(file.status, 200);
@@ -773,13 +773,13 @@ test("aresium.de/app is the one address for the app: the App Store since the rel
 test("the front page shows one screenshot at a time, each in a phone frame with its caption, and loads nothing from elsewhere", async (t) => {
   t.mock.method(globalThis, "fetch", async () => authResponse(401));
   const { body } = await request("/login", { cookie: "aresium_session=test-front-shots" });
-  const shots = ["01-numbers", "02-overview", "03-import", "04-payment"];
+  const shots = ["01-month", "02-import", "03-private", "04-shop", "05-fixed-costs", "06-paid-back"];
   for (const [i, shot] of shots.entries()) {
-    assert.match(body, new RegExp(`<figure class="slide" role="group" aria-roledescription="slide" aria-label="${i + 1} of 4">\\s*`
+    assert.match(body, new RegExp(`<figure class="slide" role="group" aria-roledescription="slide" aria-label="${i + 1} of 6">\\s*`
       + `<div class="phone"><img src="/site/${shot}.jpg" alt="[^"]{20,}"[^>]*></div>\\s*<figcaption>[^<]{10,}</figcaption>`));
   }
   assert.equal(body.match(/<figure class="slide"/g)?.length, shots.length);
-  assert.equal(body.match(/<button type="button" aria-label="Screenshot \d of 4: [^"]+" aria-current="(true|false)"/g)?.length, shots.length);
+  assert.equal(body.match(/<button type="button" aria-label="Screenshot \d of 6: [^"]+" aria-current="(true|false)"/g)?.length, shots.length);
   assert.match(body, /<button class="arrow prev" type="button" aria-label="Previous screenshot"/);
   assert.match(body, /<button class="arrow next" type="button" aria-label="Next screenshot"/);
   assert.match(body, /prefers-reduced-motion/, "motion follows the visitor's setting");
@@ -2011,7 +2011,7 @@ test("the front page tells search engines what the app is, and says on its own l
   assert.equal(data.applicationCategory, "FinanceApplication");
   assert.equal(data.operatingSystem, "iOS");
   assert.equal(data.downloadUrl, APP_STORE);
-  assert.equal(data.screenshot.length, 4);
+  assert.equal(data.screenshot.length, 6);
   assert.match(body, /<p class="local"><strong>Your payments never leave your iPhone\.<\/strong> No bank login, no account,\s+no Aresium server: we never see them\.<\/p>/);
 });
 

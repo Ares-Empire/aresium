@@ -93,7 +93,7 @@ auth.ares-empire.de; see ares-empire `docs/ACCOUNTS.md`).
   through `LEGAL` in `src/web/links.ts` (the demo's `LegalLinks` in `web/public/app/panels.jsx` by path). A change to
   what Aresium does with data changes these texts in both languages.
 - `/` and `/login` without a session are the app's page (`welcomePage`; canonical address `https://aresium.de/`): the
-  badge or request button, the demo, the four store
+  badge or request button, the demo, the six store
   screenshots with made-up data from `web/public/site/`, three short points. The screenshots stand one at a time in a
   phone frame, in a row that scrolls sideways and snaps (swipe on touch); a small inline script adds the arrows, dots
   and arrow keys. Behind it a still grid whose squares light up around a mouse pointer (one canvas, drawn only while
