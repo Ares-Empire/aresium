@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { buildDashboard, type Dashboard, type Category } from "../data/dashboard.js";
 import {
-  fixedCostEntries as entries, fixedCostList as list, monthlyAverage, nextFixedDay,
+  CADENCES, fixedCostEntries as entries, fixedCostList as list, monthlyAverage, nextFixedDay,
+  standaloneFixedCostEntries,
   type NamedTxn
 } from "./fixed-costs.js";
 const monthly = ["2026-07-03", "2026-08-03", "2026-09-03", "2026-10-03"];
@@ -67,6 +68,107 @@ const dashboard = (transactions: NamedTxn[]) => ({
   transactions
 });
 const find = (payments: NamedTxn[]) => entries(dashboard(payments));
+test("R1: four standalone rent payments are monthly", () => {
+  const found = find(rows());
+  assert.deepEqual(found.map((e) => [e.cadence, e.count, e.cents]), [["monthly", 4, 80000]]);
+});
+
+test("R2: streaming retains all six months and uses the new price", () => {
+  const found = find([
+    ...rows(["2026-01-01", "2026-02-01", "2026-03-01"], -9.99, "old", "Fictional Stream", "stream"),
+    ...rows(["2026-04-01", "2026-05-01", "2026-06-01"], -13.99, "new", "Fictional Stream", "stream")
+  ]);
+  assert.deepEqual(found.map((e) => [e.cadence, e.count, e.cents]), [["monthly", 6, 1399]]);
+});
+
+test("R3: three standalone insurance payments are quarterly", () => {
+  const found = find(rows(["2026-01-03", "2026-04-03", "2026-07-03"], -120, "policy", "Fictional Cover", "cover"));
+  assert.deepEqual(found.map((e) => [e.cadence, e.count, e.cents]), [["quarterly", 3, 12000]]);
+});
+
+test("R5: a combined gym booking fills the gap between three monthly anchors", () => {
+  const found = find([
+    ...rows(["2026-02-01", "2026-04-01", "2026-05-01"], -40, "gym", "Fictional Gym", "gym"),
+    row("combined", "2026-03-01", -100, "Fictional Gym", "gym")
+  ]);
+  assert.deepEqual(found.map((e) => [e.cadence, e.count, e.cents]), [["monthly", 4, 4000]]);
+  assert.ok(found[0].ids.includes("combined"));
+});
+
+test("R6: two retained half-yearly fee bookings also count toward the monthly gym series", () => {
+  const found = find([
+    ...rows([
+      "2026-01-01", "2026-03-01", "2026-04-01", "2026-05-01", "2026-06-01", "2026-07-01", "2026-09-01"
+    ], -40, "gym", "Fictional Gym", "gym"),
+    ...rows(["2026-02-01", "2026-08-01"], -100, "combined", "Fictional Gym", "gym")
+  ]);
+  assert.deepEqual(found.map((e) => [e.cadence, e.count, e.cents]), [
+    ["monthly", 9, 4000], ["halfYearly", 2, 6000]
+  ]);
+  assert.deepEqual(found[1].ids, ["combined1", "combined0"]);
+  assert.equal(list(found, "expenses").monthlyCents, 5000);
+});
+
+test("R7: a combined booking fills the slot just after three consecutive anchors", () => {
+  const found = find([
+    ...rows(["2026-01-03", "2026-02-03", "2026-03-03"], -25),
+    row("combined", "2026-04-03", -85)
+  ]);
+  assert.deepEqual(found.map((e) => [e.cadence, e.count, e.cents, e.last]), [["monthly", 4, 2500, "2026-04-03"]]);
+});
+
+test("F3: two quarterly anchors cannot borrow two half-yearly bookings to establish a series", () => {
+  assert.deepEqual(find([
+    ...rows(["2026-01-15", "2026-04-15"], -5, "small"),
+    ...rows(["2026-07-15", "2027-01-15"], -40, "large"),
+    row("purchase", "2026-09-02", -200)
+  ]), []);
+});
+
+test("P4m: two larger purchases cannot join three scattered monthly purchases into a series", () => {
+  assert.deepEqual(find([
+    row("march", "2026-03-24", -6.67),
+    row("april", "2026-04-24", -5.23),
+    row("may", "2026-05-24", -19.26),
+    row("june", "2026-06-24", -26.35),
+    row("july", "2026-07-24", -6)
+  ]), []);
+});
+
+test("P4q: two larger purchases cannot join three scattered quarterly purchases into a series", () => {
+  assert.deepEqual(find([
+    row("first", "2025-02-24", -6.67),
+    row("second", "2025-05-24", -5.23),
+    row("third", "2025-08-24", -19.26),
+    row("fourth", "2025-11-24", -26.35),
+    row("fifth", "2026-02-24", -6)
+  ]), []);
+});
+
+test("E1: only the next slot after the anchors can be filled", () => {
+  const found = find([
+    ...rows(["2026-01-01", "2026-02-01", "2026-03-01"], -9.99),
+    row("april", "2026-04-01", -35),
+    row("may", "2026-05-03", -60),
+    row("reference", "2026-05-20", -12, "Fictional Shop", "shop")
+  ]);
+  assert.deepEqual(found.map((e) => [e.cadence, e.count, e.cents, e.last, e.running]), [
+    ["monthly", 4, 999, "2026-04-01", false]
+  ]);
+});
+
+test("P5: a vetoed half-yearly candidate cannot make the full monthly timeline qualify", () => {
+  const anchors = rows(["2026-01-01", "2026-02-01", "2026-03-01", "2026-06-01"], -40);
+  const other = [
+    ...rows(["2026-04-01", "2026-10-01"], -100, "combined"),
+    row("purchase", "2026-07-17", -200)
+  ];
+  assert.deepEqual(find([...anchors, ...other]), []);
+  assert.deepEqual(find([...anchors.slice(0, 3), ...other]).map((e) => [e.count, e.last, e.running]), [
+    [3, "2026-03-01", false]
+  ]);
+});
+
 // The cases and expected cents below are ported from AresiumTests/FixedCostsTests.swift, through brief 217.
 test(
   "Swift rent raise and stepped raises retain one series and newest price",
@@ -280,7 +382,7 @@ test(
     assert.deepEqual(e[0].ids, ["membership2", "membership1", "membership0"]);
   });
 test(
-  "a third quarter cannot be inferred from one variable purchase and two close amounts",
+  "F1 (T883): a third quarter cannot be inferred from one variable purchase and two close amounts",
   () => {
     const amounts = [21.82, 41.71, 13.55, 29.98, 27.47, 6.67, 19.26, 26.35, 5.23];
     const purchases = amounts.map((amount, i) =>
@@ -288,7 +390,7 @@ test(
     assert.deepEqual(find(purchases), []);
   });
 test(
-  "a monthly series cannot be inferred from one larger purchase and two close amounts",
+  "F2 (PR 6): a monthly series cannot be inferred from one larger purchase and two close amounts",
   () => {
     // The PR 6 review's case: T883's mechanism at a monthly cadence.
     const purchases = [
@@ -572,10 +674,10 @@ test(
   });
 
 test(
-  "Swift insurance's two yearly payments suffice and one-offs outside its span do not block it",
+  "R4: two yearly insurance payments suffice and one-offs outside its span do not block it",
   () => {
     const insurance = rows(["2025-10-15", "2026-10-15"], -498.96);
-    assert.equal(find(insurance)[0].cents, 49896);
+    assert.deepEqual(find(insurance).map((e) => [e.cadence, e.count, e.cents]), [["yearly", 2, 49896]]);
     const outside = [row("before", "2025-01-03", -180), row("after", "2026-10-30", -230)];
     assert.equal(find([...insurance, ...outside]).length, 1);
     assert.equal(find([...insurance, ...outside, row("inside", "2026-01-03", -700)]).length, 0);
@@ -630,7 +732,7 @@ test(
   });
 
 test(
-  "Swift combined bookings repair cadence gaps before deciding regularity",
+  "Known limit C: combined bookings cannot establish a monthly series by repairing its gaps",
   () => {
     const ordinary = rows(
       [
@@ -651,12 +753,10 @@ test(
         ...rows(["2026-03-01", "2026-09-01"], -100, "combined"),
         row("signup", "2025-12-01", -160)
       ]);
-    assert.equal(e.length, 2);
-    assert.equal(e.find((e) => e.cadence === "monthly")?.count, 11);
-    assert.equal(list(e, "expenses").monthlyCents, 5000);
+    assert.deepEqual(e, []);
   });
 test(
-  "Swift extras mix separate/combined fees and tolerate amount changes",
+  "Known limit: fees paid separately and inside combined bookings can be missed",
   () => {
     const ordinary = rows(
       [
@@ -682,11 +782,220 @@ test(
         row("separate", "2025-09-01", -60),
         row("latest-combined", "2026-03-01", -104)
       ]);
-    const fee = e.find((e) => e.cadence === "halfYearly")!;
-    assert.equal(e.length, 2);
-    assert.equal(fee.cents, 6400);
-    assert.equal(fee.monthlyCents, 1067);
-    assert.equal(fee.count, 3);
-    assert.deepEqual(fee.ids, ["latest-combined", "separate", "first-combined"]);
-    assert.equal(list(e, "expenses").monthlyCents, 5067);
+    assert.deepEqual(e.map((entry) => [entry.cadence, entry.count, entry.cents]), [["monthly", 15, 4000]]);
+    assert.equal(list(e, "expenses").monthlyCents, 4000);
   });
+
+test("A separate purchase cannot restart an ended half-yearly fee", () => {
+  const ordinary = Array.from({ length: 12 }, (_, i) =>
+    row("gym" + i, `2025-${String(i + 1).padStart(2, "0")}-01`, i === 2 || i === 8 ? -100 : -40));
+  const e = find([
+    ...ordinary,
+    row("purchase", "2026-03-01", -60),
+    row("reference", "2026-06-01", -7, "Fictional Shop", "shop")
+  ]);
+  assert.deepEqual(e.map((entry) => [entry.cadence, entry.count, entry.cents, entry.last, entry.running]), [
+    ["monthly", 12, 4000, "2025-12-01", false], ["halfYearly", 2, 6000, "2025-09-01", false]
+  ]);
+  assert.equal(list(e, "expenses").monthlyCents, 0);
+});
+
+const runningCents = (payments: NamedTxn[]) => list(find(payments), "expenses").monthlyCents;
+const januaryToMarch = ["2026-01-01", "2026-02-01", "2026-03-01"];
+const gymMonths = ["2026-01-01", "2026-03-01", "2026-04-01", "2026-05-01", "2026-06-01", "2026-07-01"];
+
+test("Review 1: a fill cannot create a fee from a remainder and whole bookings", () => {
+  const gym = [
+    ...rows(gymMonths, -40),
+    ...rows(["2026-02-01", "2026-08-01", "2026-09-01", "2026-10-01"], -100, "combined")
+  ];
+  assert.deepEqual(find(gym).map((e) => [e.cadence, e.count, e.running]), [["monthly", 8, false]]);
+  assert.equal(runningCents(gym), 0);
+  assert.equal(runningCents([
+    ...rows(januaryToMarch, -9.99), row("fill", "2026-04-01", -35), row("purchase", "2026-10-01", -25)
+  ]), 0);
+  assert.equal(runningCents([
+    ...rows(januaryToMarch, -40), row("fill", "2026-04-01", -100),
+    ...rows(["2026-05-01", "2026-06-01"], -60, "purchase")
+  ]), 0);
+});
+
+const reviewFill = () => [
+  ...rows(["2026-05-01", "2026-06-01", "2026-07-01", "2026-09-01"], -40),
+  ...rows(["2026-04-01", "2026-10-01"], -100, "fee"),
+  ...rows(["2026-01-01", "2026-07-01"], -180, "other"),
+  row("purchase220", "2026-04-02", -220)
+];
+
+test("Review 2: a fill stays irregular and its remainder cannot complete a quarterly series", () => {
+  const e = find(reviewFill());
+  assert.deepEqual(e.map((entry) => [entry.cadence, entry.cents]), [["monthly", 4000]]);
+  assert.equal(list(e, "expenses").monthlyCents, 4000);
+});
+
+test("Review 3: either order of same-day purchases gives the same result", () => {
+  const p = reviewFill();
+  const first = p.pop()!;
+  const second = row("purchase300", first.date, -300);
+  const a = find([...p, first, second]);
+  const b = find([...p, second, first]);
+  assert.deepEqual(a, b);
+  assert.equal(list(a, "expenses").monthlyCents, 4000);
+});
+
+test("Review 4: a lender outside the base's eligible slots retains its whole price", () => {
+  const e = find([
+    ...rows(["2026-04-01", "2026-05-01", "2026-06-01"], -40),
+    ...rows(["2026-02-01", "2026-08-01"], -100, "fee"),
+    row("reference", "2026-09-20", -20, "Fictional Shop", "shop")
+  ]);
+  assert.deepEqual(e.filter((entry) => entry.running).map((entry) => [entry.cadence, entry.cents]), [
+    ["halfYearly", 10000]
+  ]);
+  assert.equal(list(e, "expenses").monthlyCents, 1667);
+});
+
+for (const [number, feeDates, strayDate] of [
+  [5, ["2026-02-01", "2026-08-01"], "2026-08-04"],
+  [9, ["2026-02-02", "2026-08-02"], "2026-02-01"],
+] as const)
+  test(`Review ${number}: an ordinary purchase cannot take a lender's slot`, () => {
+    const e = find([
+      ...rows([...gymMonths, "2026-09-01"], -40),
+      ...rows([...feeDates], -100, "fee"),
+      row("stray", strayDate, -80)
+    ]);
+    assert.deepEqual(e.map((entry) => [entry.cadence, entry.count, entry.cents]), [
+      ["monthly", 9, 4000], ["halfYearly", 2, 6000]
+    ]);
+    assert.equal(list(e, "expenses").monthlyCents, 5000);
+  });
+
+test("Review 6: one late anchor cannot use ordinary purchases to establish a cadence", () => {
+  const anchors = rows(januaryToMarch.map((day) => day.slice(0, 8) + "24"), -6);
+  const purchases = [14, 24, 35, 48, 62, 79, 99, 123].map((amount, i) =>
+    row("purchase" + i, `2026-${String(i + 4).padStart(2, "0")}-22`, -amount));
+  assert.deepEqual(find([...anchors, ...purchases, row("late", "2026-12-24", -6.20)]), []);
+  assert.deepEqual(find([...anchors, purchases[1], row("late", "2026-06-24", -6.20)]), []);
+});
+
+test("Review 7: an April fill cannot invent a price step", () => {
+  const e = find([
+    ...rows(januaryToMarch.map((day) => day.slice(0, 8) + "03"), -40),
+    ...rows(januaryToMarch.map((day) => day.slice(0, 8) + "03"), -100, "other"),
+    row("april", "2026-04-03", -270),
+    ...rows(["2026-05-03", "2026-06-03"], -230, "purchase")
+  ]);
+  assert.deepEqual(e.map((entry) => [entry.cents, entry.count, entry.running]), [
+    [10000, 4, false], [4000, 4, false]
+  ]);
+  assert.equal(list(e, "expenses").monthlyCents, 0);
+});
+
+test("Review 8: a vetoed lender cannot establish another monthly charge", () => {
+  const e = find([
+    ...rows(["2026-07-01", "2026-08-01", "2026-09-01", "2026-11-01", "2026-12-01"], -20),
+    ...rows(["2026-07-01", "2026-08-01", "2026-09-01", "2026-12-01"], -40, "other"),
+    ...rows(["2026-04-01", "2026-10-01"], -100, "fee"),
+    row("purchase", "2026-07-17", -80)
+  ]);
+  assert.deepEqual(e.map((entry) => [entry.cadence, entry.cents]), [["monthly", 2000]]);
+  assert.equal(list(e, "expenses").monthlyCents, 2000);
+});
+
+for (const day of ["2026-10-24", "2027-04-24", "2026-10-30"])
+  test(`Review 10: a fill and a purchase on ${day} cannot create a long fee`, () => {
+    const e = find([
+      ...rows(januaryToMarch.map((date) => date.slice(0, 8) + "24"), -40),
+      row("april", "2026-04-24", -260), row("purchase", day, -220)
+    ]);
+    assert.deepEqual(e.map((entry) => [entry.cadence, entry.count, entry.running]), [["monthly", 4, false]]);
+    assert.equal(list(e, "expenses").monthlyCents, 0);
+  });
+
+test("Review 11: a trailing purchase cannot revive old anchors that fail cadence", () => {
+  assert.deepEqual(find([
+    ...rows(["2024-01-01", "2024-02-01", "2024-03-01", "2026-12-01"], -40),
+    row("purchase", "2027-01-01", -100)
+  ]), []);
+});
+
+test("Review 12: a vetoed October/April pair cannot repair the P5 anchors", () => {
+  assert.deepEqual(find([
+    ...rows([...januaryToMarch, "2026-06-01"], -40),
+    ...rows(["2025-10-01", "2026-04-01"], -100, "fee"),
+    row("purchase", "2026-02-20", -200)
+  ]), []);
+});
+
+test("Combined bookings only decorate standalone entries and are independent of input order", () => {
+  let seed = 438;
+  const random = (bound: number) => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return Math.floor(seed / 2 ** 32 * bound);
+  };
+  const day = (month: number, date: number) => new Date(Date.UTC(2025, month, date)).toISOString().slice(0, 10);
+  const monthOf = (date: string) => Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7));
+  let trailingExtensions = 0;
+  let priceReductions = 0;
+  for (let trial = 0; trial < 400; trial++) {
+    const months = 12 + random(13);
+    const merchants = 1 + random(2);
+    const payments: NamedTxn[] = [];
+    for (let merchant = 0; merchant < merchants; merchant++) {
+      const name = `Fictional Merchant ${merchant}`;
+      const usual = 8 + random(12);
+      const interval = random(3) ? 1 : 3;
+      const base = 25 + random(3) * 15;
+      const fee = 60 + random(3) * 20;
+      const feeInterval = random(2) ? 6 : 12;
+      const feeMonth = random(feeInterval);
+      const phase = feeMonth % interval;
+      const end = months - 1 - random(7);
+      const add = (month: number, date: number, amount: number) =>
+        payments.push(row(String(payments.length), day(month, date), -amount, name, name));
+      for (let month = 0; month < months; month++) {
+        const due = month % interval === phase && month <= end;
+        const feeDue = month % feeInterval === feeMonth;
+        const price = base + (month >= 8 && trial % 5 === 0 ? 10 : 0);
+        if (due && (feeDue || random(8) !== 0))
+          add(month, usual + random(5) - 2, price + (feeDue ? fee : 0));
+        if (random(5) === 0)
+          add(month, usual + random(9) - 4, [17, price, price + 2, fee, price + fee, 130][random(6)]);
+      }
+    }
+    payments.push(row("reference", day(months - 1, 24), 1));
+    const before = standaloneFixedCostEntries(dashboard(payments));
+    const after = find(payments);
+    const oldById = new Map(before.map((e) => [e.id, e]));
+    assert.deepEqual(after.map((e) => e.id).sort(), [...oldById.keys()].sort(), `trial ${trial}: entries`);
+    const dates = new Map(payments.map((p) => [p.id, p.date]));
+    const allowedIncrease = { expenses: 0, income: 0 };
+    for (const entry of after) {
+      const old = oldById.get(entry.id)!;
+      assert.equal(entry.cadence, old.cadence);
+      assert.equal(entry.mark.anchor, old.mark.anchor);
+      assert.ok(entry.cents <= old.cents && entry.count >= old.count, `trial ${trial}: price and count`);
+      if (entry.cents < old.cents)
+        priceReductions++;
+      if (entry.running && !old.running) {
+        assert.ok(entry.cadence === "monthly" || entry.cadence === "quarterly", `trial ${trial}: long fee revived`);
+        const monthsLater = monthOf(entry.last) - monthOf(old.last);
+        assert.ok(monthsLater >= 1 && monthsLater <= CADENCES[entry.cadence].months, `trial ${trial}: trailing slot`);
+        assert.equal(entry.ids.filter((id) => dates.get(id)! > old.last).length, 1, `trial ${trial}: trailing count`);
+        allowedIncrease[entry.side] += entry.monthlyCents;
+        trailingExtensions++;
+      }
+    }
+    for (const side of ["expenses", "income"] as const)
+      assert.ok(list(after, side).monthlyCents <= list(before, side).monthlyCents + allowedIncrease[side],
+        `trial ${trial}: monthly total`);
+    const shuffled = payments.slice();
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = random(i + 1);
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
+    assert.deepEqual(find(shuffled), after, `trial ${trial}: shuffled entries`);
+  }
+  assert.ok(trailingExtensions > 0 && priceReductions > 0);
+});

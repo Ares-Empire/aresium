@@ -287,6 +287,30 @@ The first month is excluded when its earliest payment is after day 7. Each fixed
 app briefs 208/216/217, including steady days, price steps and extras carried by combined bookings.
 The newest bank payment is the reference for running status; `today` controls whether the UI says next or last.
 
+Whole bookings establish the cadence, anchor and price. Once established, a monthly or quarterly
+series can take larger bookings in empty in-phase slots within five days of the usual payment day.
+The window runs from one slot before the first anchor to one slot after the last. A half-yearly or
+yearly candidate can lend its bookings to one base when they all fit and the extras keep its cadence.
+The lender's last date stays the same. An ordinary fill counts toward every base whose eligible slot
+it fits and can update the last date and running status. Its remainder is discarded, and the original
+booking still counts as irregular for the clean-span veto.
+
+The finder has these known limits.
+
+- Three similar standalone purchases on a cadence can look recurring. Amount matching has a €3
+  minimum tolerance. Two payments at one price followed by two at another can qualify as a price step.
+- Two similar bookings half a year or a year apart can look recurring. For example, two €100
+  combined gym bookings outside the base's eligible slots can appear as a €100 half-yearly fee.
+- A monthly or quarterly series can be missed when fewer than three whole bookings establish it or
+  when the full run needs combined bookings to repair cadence gaps (clause C).
+- A fee paid partly separately and partly inside combined bookings can be missed. For example, two
+  separate quarterly payments and one combined booking leave the fee short of three whole payments.
+- A gym with several successive €100 combined bookings after its last €40 standalone charge can
+  appear ended. Two monthly charges can also appear ended after a single larger booking followed
+  by two purchases at a different price.
+- A candidate that fails the clean-span veto can still lend bookings to an established base. A
+  trailing loan or fill can extend its running status by one period.
+
 Payment rows additionally carry `nameKey`, `fixedCostKey`, `ledgerSequence`, `bankName`, `merchant`.
 These are display identity metadata; they never change `id`, `externalId`, bank text, sorting or accounting.
 
