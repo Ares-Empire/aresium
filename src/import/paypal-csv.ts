@@ -5,7 +5,7 @@
 // nothing double-counts. Bank-funding rows are kept but land in the excluded
 // "Transfer" category (they mirror the "PAYPAL EUROPE" debits on the bank side).
 import { parse } from "csv-parse/sync";
-import { parseAmount, parseDateFlexible, pick } from "./util.js";
+import { currencyCode, parseAmount, parseDateFlexible, pick } from "./util.js";
 import type { NormalizedTxn, ParsedFile } from "./types.js";
 import { ImportFileError } from "./errors.js";
 
@@ -64,7 +64,7 @@ export function parsePaypalCsv(content: string): ParsedFile {
     if (impact === "Memo" || impact === "Memo Item") continue;
     if (SKIP_TYPES.has(type)) continue;
 
-    const ccy = pick(row, COLS.currency) || "EUR";
+    const ccy = currencyCode(pick(row, COLS.currency)) ?? "EUR";
     currency = ccy;
     const name = pick(row, COLS.name) || "";
     transactions.push({

@@ -3,7 +3,7 @@
 // that are not booked yet are skipped and counted.
 import { inspectCsv, type Separator } from "./csv.js";
 import { bookingIds } from "./ids.js";
-import { parseAmount as legacyAmount } from "../../import/util.js";
+import { currencyCode, parseAmount as legacyAmount } from "../../import/util.js";
 import {
   absolute, addAmounts, cleanText, DATE_FORMATS, headerKey, negate, normalizeIban, parseAmountStrict, parseDate, sepaPaymentText,
 } from "./values.js";
@@ -139,7 +139,7 @@ export function readTable(rows: string[][], headerIndex: number, layout: CsvLayo
   if (headerCurrencies.length > 1 && c.currency === undefined) {
     throw new BankFileError("unknown", "The amount column names several currencies without identifying each payment's currency.");
   }
-  let currency = layout.currency ?? headerCurrencies[0] ?? "EUR";
+  let currency = currencyCode(layout.currency) ?? headerCurrencies[0] ?? "EUR";
   const skip = (layout.skipStatus ?? []).map((s) => s.toLowerCase());
   const keep = (layout.keepStatus ?? []).map((s) => s.toLowerCase());
   // BankFile holds one account. Refuse a second table rather than omit it or put its payments on the first.
@@ -227,7 +227,8 @@ export function readTable(rows: string[][], headerIndex: number, layout: CsvLayo
     }
     const valueDate = c.valueDate !== undefined ? parseDate(cell(row, c.valueDate), layout.dateFormat) : undefined;
     const balance = c.balance !== undefined ? parseAmountStrict(cell(row, c.balance), layout.numberFormat) : undefined;
-    const rowCurrency = /^[A-Za-z]{3}$/.test(cell(row, c.currency)) ? cell(row, c.currency).toUpperCase() : currency;
+    const code = cell(row, c.currency);
+    const rowCurrency = (/^[A-Za-z]{3}$/.test(code) ? currencyCode(code) : undefined) ?? currency;
     currency = rowCurrency;
     const rowIban = c.accountIban !== undefined ? normalizeIban(cell(row, c.accountIban)) ?? undefined : undefined;
     const rowAccount = accountColumn >= 0 ? cell(row, accountColumn) : "";

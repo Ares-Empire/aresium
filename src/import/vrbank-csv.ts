@@ -4,7 +4,7 @@
 // so the API can explain the failure in the request language.
 import { parse } from "csv-parse/sync";
 import { sha1 } from "./sha1.js";
-import { parseAmount, parseDateFlexible, pick } from "./util.js";
+import { currencyCode, parseAmount, parseDateFlexible, pick } from "./util.js";
 import type { NormalizedTxn, ParsedFile } from "./types.js";
 import { ImportFileError } from "./errors.js";
 
@@ -67,7 +67,7 @@ export function parseVrBankCsv(content: string): ParsedFile {
     if (sh && /^(s|d|soll)/i.test(sh) && !amount.startsWith("-")) amount = `-${amount}`;
 
     iban = iban || pick(row, COLS.ownIban);
-    const ccy = pick(row, COLS.currency) || "EUR";
+    const ccy = currencyCode(pick(row, COLS.currency)) ?? "EUR";
     currency = ccy;
     const bookingDate = parseDateFlexible(pick(row, COLS.booking) ?? "");
     const valueRaw = pick(row, COLS.value);

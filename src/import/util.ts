@@ -30,6 +30,21 @@ export function parseDateFlexible(input: string): Date {
   return isNaN(fallback.getTime()) ? new Date() : fallback;
 }
 
+// A currency code as the file writes it, trimmed and in capitals ("eur" → "EUR"); undefined when empty or not text.
+export function currencyCode(input: unknown): string | undefined {
+  const code = typeof input === "string" ? input.trim().toUpperCase() : "";
+  return code || undefined;
+}
+
+// Older payments can have an empty or missing code. Their amounts are in euros.
+export function sameCurrency(a: unknown, b: unknown): boolean {
+  return (currencyCode(a) ?? "EUR") === (currencyCode(b) ?? "EUR");
+}
+
+export function isEuro(code: unknown): boolean {
+  return sameCurrency(code, "EUR");
+}
+
 // Looks up the first present, non-empty column from a list of candidate names.
 export function pick(row: Record<string, string>, candidates: string[]): string | undefined {
   for (const c of candidates) if (row[c] !== undefined && row[c].trim() !== "") return row[c].trim();

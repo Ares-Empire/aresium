@@ -9,6 +9,7 @@
 // MT942 (intraday, with bookings not yet booked) has :34F: and :13D:; those statements are skipped.
 // Ids: a hash of the booking's :61: and :86: lines plus its occurrence number (MT940's references are not
 // reliable ids: the customer reference is mostly "NONREF" and the bank reference is optional).
+import { currencyCode } from "../../import/util.js";
 import { bookingIds } from "./ids.js";
 import { accountName, BankFileError, findIban } from "./table.js";
 import { addAmounts, cleanText, negate, normalizeIban, parseAmountStrict, sameAmount, sepaPaymentText } from "./values.js";
@@ -40,10 +41,10 @@ const amountOf = (value: string) => parseAmountStrict(value.endsWith(",") ? `${v
 
 // :60F: / :62F: "C240101EUR1234,56" → signed amount.
 function balanceOf(value: string): { amount: string; currency: string } | null {
-  const m = /^([CD])(\d{6})([A-Z]{3})([\d,]+)/.exec(value.trim());
+  const m = /^([CD])(\d{6})([A-Za-z]{3})([\d,]+)/.exec(value.trim());
   const amount = m ? amountOf(m[4]) : null;
   if (!m || !amount) return null;
-  return { amount: m[1] === "D" ? negate(amount) : amount, currency: m[3] };
+  return { amount: m[1] === "D" ? negate(amount) : amount, currency: currencyCode(m[3])! };
 }
 
 // :61: value date, optional entry date (MMDD), C/D/RC/RD, optional funds code, amount, type, references.

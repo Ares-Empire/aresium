@@ -713,7 +713,7 @@ function TxnDetailModal({ id, onClose, onChanged }) {
                   >
                     {data.amount < 0 ? "−" : "+"}
                     {window.AresiumPages.money(Math.abs(data.amount), true)}
-                    {data.currency && data.currency !== "EUR" ? " " + data.currency : ""}
+                    {data.foreignCurrency ? " " + data.foreignCurrency : ""}
                   </div>
                   <div className="md-date">
                     {window.AresiumPages.formatDay(data.bookingDate)}

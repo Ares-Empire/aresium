@@ -13,6 +13,8 @@
 // conversion rows out. If the euro row is missing, the rows stay visible with their original amounts
 // and the code is reported. The non-euro amounts do not enter the dashboard's totals.
 
+import { isEuro } from "../import/util.js";
+
 // PayPal's English names for money arriving in PayPal from the person's own bank account or card (checked
 // 2026-10-27). The activity download writes "Bank Deposit to PP Account" (often with a trailing space) for a bank
 // account and "General Card Deposit", in older files "General Credit Card Deposit", for a card: seen in public
@@ -86,14 +88,14 @@ function conversionPlan<T extends ConversionRow>(rows: readonly T[]) {
     const purchase = field(row.raw, RELATED_KEYS);
     if (!purchase) continue;
     conversionsByPurchase.set(purchase, [...(conversionsByPurchase.get(purchase) ?? []), row]);
-    if ((row.currency ?? EUR) === EUR) eurLegByPurchase.set(purchase, row);
+    if (isEuro(row.currency)) eurLegByPurchase.set(purchase, row);
   }
 
   const dropped = new Set<T>();
   const replaced = new Map<T, T>();
   const unmatched: string[] = [];
   for (const row of rows) {
-    if ((row.currency ?? EUR) === EUR || isConversion(row) || !row.externalId) continue;
+    if (isEuro(row.currency) || isConversion(row) || !row.externalId) continue;
     const eurLeg = eurLegByPurchase.get(row.externalId);
     if (!eurLeg) { unmatched.push(row.externalId); continue; }
     replaced.set(row, { ...row, amount: eurLeg.amount, currency: EUR });

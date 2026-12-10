@@ -16,6 +16,7 @@
 //   What it takes from cash received needs no row: that cash counted as income, and its spending counts where it is.
 // - The Cash page (`cashView`) lists every cash movement from the wallet's side. It is a view and counts nowhere.
 import type { CashMonth, CashMovement, CashView } from "../../data/dashboard.js";
+import { isEuro } from "../../import/util.js";
 import { dayNumber, parseDay } from "../dates.js";
 import { findShop } from "../sorting/starter-rules.js";
 import type { SourcePayment, SourceReceipt } from "../source.js";
@@ -95,7 +96,7 @@ export function countReceipts(payments: readonly SourcePayment[], receipts: read
   const spent: SourceReceipt[] = [];
   for (const r of checked(receipts)) {
     if (r.paymentId != null && paymentIds.has(r.paymentId)) continue; // joined: the payment counts
-    if ((r.currency || DASHBOARD_CURRENCY).toUpperCase() !== DASHBOARD_CURRENCY) continue;
+    if (!isEuro(r.currency)) continue;
     if (r.method === "card") rows.push({ ...row(r, -r.total), provisional: true });
     else if (r.direction === "in") { rows.push(row(r, r.total)); received.push(r); }
     else { rows.push(row(r, -r.total)); spent.push(r); }
