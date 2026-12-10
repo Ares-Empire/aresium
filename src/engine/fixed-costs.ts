@@ -92,7 +92,6 @@ export function nextFixedDay(day: string, cadence: Cadence): string {
 interface Payment {
   row: NamedTxn;
   cents: number;
-  order: number;
   date: number
 }
 interface Series {
@@ -102,7 +101,13 @@ interface Series {
 }
 const gap = (a: number, b: number) => (b - a) / 86400000;
 const distance = (a: number, b: number) => Math.min(Math.abs(a - b), 31 - Math.abs(a - b));
-const chronological = (a: Payment, b: Payment) => a.date - b.date || a.order - b.order;
+function chronological(a: Payment, b: Payment) {
+  if (a.date !== b.date)
+    return a.date - b.date;
+  if (a.row.id === b.row.id)
+    return 0;
+  return a.row.id < b.row.id ? -1 : 1;
+}
 function usualDay(dates: number[]) {
   const days = dates.map((d) => new Date(d).getUTCDate());
   return Array.from(
@@ -193,124 +198,80 @@ function mergePriceSteps(amounts: Payment[][]): Payment[][] {
   }
   return result;
 }
-function splitCombined(payments: Payment[]): Series[] {
-  let remaining = payments;
-  const result: Series[] = [];
-  while (true) {
-    const seeds = mergePriceSteps(amountSeries(remaining)).sort((a, b) => a.at(-1)!.cents - b.at(-1)!.cents);
-    const regular: Series[] = seeds.flatMap(
-      (seed) => {
-        const cadence = cadenceFor(seed.map((p) => p.date));
-        return cadence
-          ? [{
-            payments: seed,
-            anchors: seed,
-            cadence
-          }]
-          : [];
-      });
-    let found: Series | undefined;
-    for (const seed of seeds) {
-      if (seed.length < 2)
-        continue;
-      const dates = seed.map((p) => p.date);
-      const original = cadenceFor(dates);
-      if (!steady(dates) || (original && CADENCES[original].months >= 6))
-        continue;
-      const gaps = dates.slice(1).map((d, i) => gap(dates[i], d));
-      const ownIDs = new Set(seed.map((p) => p.row.id));
-      const usual = usualDay(dates).day;
-      const phase = period(dates[0], usual);
-      for (const cadence of ["monthly", "quarterly"] as const) {
-        const c = CADENCES[cadence];
-        if ((original && original !== cadence)
-          || !gaps.some((n) => (n >= c.min && n <= c.max) || (n >= c.min * 2 && n <= c.max * 2)))
-          continue;
-        const ownSlots = new Set(dates.map((d) => period(d, usual)));
-        const carriedCents = (p: Payment) => seed.filter((s) => s.row.date <= p.row.date).at(-1)?.cents
-          ?? seed[0].cents;
-        const canCarry = (p: Payment) => (period(p.date, usual) - phase) % c.months === 0
-          && !ownSlots.has(
-            period(p.date, usual))
-          && distance(new Date(p.date).getUTCDate(), usual) <= 5
-          && p.cents > carriedCents(p);
-        const reserved = new Set(regular.flatMap((s) => s.payments.map((p) => p.row.id)));
-        const occupied = new Set(ownSlots);
-        const augmented = seed.slice();
-        for (const owner of regular) {
-          if (CADENCES[owner.cadence!].months < 6 || CADENCES[owner.cadence!].months <= c.months
-            || !owner.payments.every((p) => canCarry(p) && !occupied.has(period(p.date, usual))))
-            continue;
-          const extras = owner.payments.map((p) => ({
-            ...p,
-            cents: p.cents - carriedCents(p)
-          }));
-          if (mergePriceSteps(amountSeries(extras)).some(
-            (s) => s.length === extras.length && cadenceFor(s
-              .map((p) => p.date)) === owner.cadence)) {
-            for (const p of owner.payments) {
-              occupied.add(period(p.date, usual));
-              augmented.push({
-                ...p,
-                cents: carriedCents(p)
-              });
-            }
-          }
-        }
-        // Two anchors need a recurring extra to establish the series, at any cadence (T883, and its
-        // monthly twin from the PR 6 review). Other larger payments on the usual day could just be
-        // visits to the same shop. Known limits (PR 6 fix check, 2026-12-07): a real fee paid twice on
-        // its own and once inside a combined booking waits for a third standalone payment; and the
-        // recurring-extra loop above can still carry slots from a half-yearly/yearly candidate that the
-        // overlap check in fixedCostEntries later drops (two similar same-day amounts plus two similar
-        // larger ones half a year apart; older than PR 6). Harm: a small false fixed cost, removable.
-        if (seed.length >= 3) {
-          for (const p of remaining) {
-            const slot = period(p.date, usual);
-            if (ownIDs.has(p.row.id) || reserved.has(p.row.id) || !canCarry(p) || occupied.has(slot))
-              continue;
-            occupied.add(slot);
-            augmented.push({
-              ...p,
-              cents: carriedCents(p)
-            });
-          }
-        }
-        augmented.sort(chronological);
-        if (cadenceFor(augmented.map((p) => p.date)) !== cadence)
-          continue;
-        found = {
-          payments: augmented,
-          anchors: seed,
-          cadence
-        };
-        break;
-      }
-      if (found)
-        break;
-    }
-    if (!found)
-      break;
-    result.push(found);
-    const allocated = new Map(found.payments.map((p) => [p.row.id, p.cents]));
-    remaining = remaining.map((p) => ({
-      ...p,
-      cents: p.cents - (allocated.get(p.row.id) ?? 0)
-    })).filter((p) => p.cents > 0);
-  }
-  return result.concat(
-    mergePriceSteps(amountSeries(remaining)).map(
-      (p) => ({
-        payments: p,
-        anchors: p,
-        cadence: cadenceFor(p.map((p) => p.date))
-      })));
+function standaloneSeries(payments: Payment[]): Series[] {
+  return mergePriceSteps(amountSeries(payments.slice().sort(chronological))).map((anchors) => ({
+    payments: anchors,
+    anchors,
+    cadence: cadenceFor(anchors.map((p) => p.date))
+  }));
 }
-export function fixedCostEntries(
-  dashboard: Omit<Dashboard, "transactions"> & {
-    transactions: NamedTxn[]
-  },
-  marks: FixedCostMark[] = []): FixedCostEntry[] {
+function splitCombined(payments: Payment[]): Series[] {
+  const series = standaloneSeries(payments);
+  const byPrice = series.slice().sort((a, b) => a.anchors.at(-1)!.cents - b.anchors.at(-1)!.cents);
+  const bases = byPrice.filter((s) => s.cadence === "monthly" || s.cadence === "quarterly");
+  const lenders = byPrice.filter((s) => s.cadence === "halfYearly" || s.cadence === "yearly");
+  const lent = new Set<Series>();
+  // Keep the whole irregular bookings for the clean-span veto.
+  const irregular = series.flatMap((s) => s.cadence ? [] : s.payments).sort(chronological);
+  for (const base of bases) {
+    const { anchors } = base;
+    const months = CADENCES[base.cadence!].months;
+    const usual = usualDay(anchors.map((p) => p.date)).day;
+    const slotFor = (p: Payment) => period(p.date, usual);
+    const first = slotFor(anchors[0]);
+    const last = slotFor(anchors.at(-1)!);
+    const occupied = new Set(anchors.map(slotFor));
+    const augmented = anchors.slice();
+    const priceAt = (p: Payment) => anchors.filter((a) => a.date <= p.date).at(-1)?.cents ?? anchors[0].cents;
+    const onDay = (p: Payment) => distance(new Date(p.date).getUTCDate(), usual) <= 5;
+    // The two anchors before and two after the booking set its slot's phase.
+    // An anchor off the usual day or off that step gives its neighbouring slots no phase.
+    const inStep = (near: Payment[], slot: number) =>
+      near.every((a) => onDay(a) && (slot - slotFor(a)) % months === 0);
+    const canFill = (p: Payment, slot: number) => !occupied.has(slot)
+      && slot >= first - months && slot <= last + months
+      && inStep(anchors.filter((a) => a.date <= p.date).slice(-2), slot)
+      && inStep(anchors.filter((a) => a.date > p.date).slice(0, 2), slot)
+      && onDay(p) && p.cents > priceAt(p);
+    const fill = (p: Payment) => {
+      occupied.add(slotFor(p));
+      augmented.push({ ...p, cents: priceAt(p) });
+    };
+    for (const lender of lenders) {
+      if (lent.has(lender))
+        continue;
+      const slots = lender.anchors.map(slotFor);
+      if (new Set(slots).size !== slots.length || !lender.anchors.every((p, i) => canFill(p, slots[i])))
+        continue;
+      const extras = lender.anchors.map((p) => ({ ...p, cents: p.cents - priceAt(p) }));
+      const runs = mergePriceSteps(amountSeries(extras));
+      if (runs.length !== 1 || cadenceFor(extras.map((p) => p.date)) !== lender.cadence)
+        continue;
+      lender.anchors.forEach(fill);
+      lender.payments = extras;
+      lent.add(lender);
+    }
+    for (const p of irregular)
+      if (canFill(p, slotFor(p)))
+        fill(p);
+    base.payments = augmented.sort(chronological);
+  }
+  return series;
+}
+type NamedDashboard = Omit<Dashboard, "transactions"> & { transactions: NamedTxn[] };
+
+export function fixedCostEntries(dashboard: NamedDashboard, marks: FixedCostMark[] = []): FixedCostEntry[] {
+  return entriesForSeries(dashboard, marks, splitCombined);
+}
+
+export function standaloneFixedCostEntries(dashboard: NamedDashboard): FixedCostEntry[] {
+  return entriesForSeries(dashboard, [], standaloneSeries);
+}
+
+function entriesForSeries(
+  dashboard: NamedDashboard,
+  marks: FixedCostMark[],
+  findSeries: (payments: Payment[]) => Series[]): FixedCostEntry[] {
   const bank = dashboard.transactions.filter((t) =>
     t.receiptId === undefined && t.coveredBy === undefined && t.uncountedCurrency === undefined);
   const reference = bank.map((p) => p.date).sort().at(-1);
@@ -318,22 +279,18 @@ export function fixedCostEntries(
     return [];
   const categories = new Map([...dashboard.categories, ...dashboard.incomeBuckets].map((c) => [c.name, c]));
   const groups = new Map<string, Payment[]>();
-  bank.map((row, order) => ({
-    row,
-    order
-  })).filter(
-    ({ row }) => row.nameKey && !row.cashWithdrawal && (row.counted ?? row.amount) !== 0
+  bank.filter(
+    (row) => row.nameKey && !row.cashWithdrawal && (row.counted ?? row.amount) !== 0
       && categories.get(row.categoryName)?.kind !== "transfer"
       && (row.categoriesIn.length || row.incomeBuckets.length)
       && Number.isFinite(date(row.date)))
-    .sort((a, b) => a.row.date.localeCompare(b.row.date) || a.order - b.order).forEach(
-      ({ row, order }) => {
+    .forEach(
+      (row) => {
         const key = row.nameKey + "\u001f" + (row.amount < 0 ? "expenses" : "income");
         const group = groups.get(key) ?? [];
         group.push(
           {
             row,
-            order,
             cents: Math.round(Math.abs(row.counted ?? row.amount) * 100),
             date: date(row.date)
           });
@@ -341,7 +298,7 @@ export function fixedCostEntries(
       });
   return [...groups.keys()].sort().flatMap(
     (key) => {
-      const series = splitCombined(groups.get(key)!);
+      const series = findSeries(groups.get(key)!);
       return series.flatMap(
         (s): FixedCostEntry[] => {
           const { cadence, payments, anchors } = s;
