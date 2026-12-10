@@ -1,3 +1,4 @@
+import { SHOP_PROCESSOR_PREFIX } from "./merchant.js";
 import { compileShopList, type ShopListData } from "./shop-matcher.js";
 import { shopWords } from "./shop-words.js";
 import shopList from "./shops.de.json" with { type: "json" };
@@ -41,6 +42,16 @@ function cleaned(key: string): string {
   return text;
 }
 
+// A card descriptor prints the shop's short name, an asterisk, then the product ("FIKTIVA* CLOUD SUB",
+// "FIKTIVA *STORAGE"). `cleaned()` drops the asterisk, so this reads the merchant key itself. The head is
+// everything before the first asterisk; both sides need words. Returns the cleaned head, or null.
+function descriptorHead(key: string): string | null {
+  const star = key.indexOf("*");
+  if (star < 0) return null;
+  const head = cleaned(key.slice(0, star));
+  return head && cleaned(key.slice(star + 1)) ? head : null;
+}
+
 function knownShop(key: string, text: string): string | null {
   const alias = aliases.get(text);
   if (alias) return alias;
@@ -57,20 +68,27 @@ const node = (): PrefixNode => ({ children: new Map(), best: "", lastWord: "" })
 
 /**
  * One identity per merchant key, in input order. Only distinct keys are processed. Known shops win; unknowns
- * join by 2–4 digit-free words (permutations or equal first/last words), then by a >=12-character prefix ending
- * at a word boundary or inside the longer name's last word. Prefix ties choose the lexical first longest name.
+ * join by 2–4 digit-free words (permutations or equal first/last words), then a card descriptor "SHOP* PRODUCT"
+ * joins its plain shop "SHOP" when that key is supplied too, then a >=12-character prefix ending at a word
+ * boundary or inside the longer name's last word. Prefix ties choose the lexical first longest name.
  * Name groups use their fewest-word, lexical first member, unless a prefix leads to a longer name's identity.
  * Identities of unknown names depend on the supplied set; callers must pass all keys they want to compare.
  */
 export function shopIdentities(keys: string[]): string[] {
   const forms = new Map<string, string>();
   const known = new Map<string, string>();
+  // Cleaned names of keys that are not descriptors, and each descriptor's cleaned name with its cleaned head.
+  const plain = new Set<string>(), descriptors: [name: string, head: string][] = [];
   for (const key of new Set(keys)) {
     const text = cleaned(key);
     forms.set(key, text);
     if (!text) continue;
     const shop = knownShop(key, text);
     if (shop && (!known.has(text) || shop < known.get(text)!)) known.set(text, shop);
+    const head = descriptorHead(key);
+    if (head === null) plain.add(text);
+    // A payment processor's descriptor ("SUMUP *BAECKEREI") names the seller after the asterisk, not before.
+    else if (!SHOP_PROCESSOR_PREFIX.test(key.trimStart())) descriptors.push([text, head]);
   }
   const names = [...new Set(forms.values())].filter(Boolean).sort();
   const parent = new Map(names.map((name) => [name, name]));
@@ -100,6 +118,16 @@ export function shopIdentities(keys: string[]): string[] {
       const previous = index.get(signature);
       if (previous) join(name, previous); else index.set(signature, name);
     }
+  }
+
+  // A descriptor joins its head only when the plain head was supplied: a descriptor alone never makes a shop.
+  // Sorted, so input order cannot matter. join() refuses two different known shops. A descriptor that is already
+  // a known shop (the list matched its product words, or an earlier join tied it to one) does not pull an unknown
+  // plain head into that shop.
+  descriptors.sort(([a, b], [c, d]) => a < c ? -1 : a > c ? 1 : b < d ? -1 : b > d ? 1 : 0);
+  for (const [name, head] of descriptors) {
+    if (!plain.has(head) || (anchors.has(root(name)) && !anchors.has(root(head)))) continue;
+    join(head, name);
   }
 
   // A trie makes prefix lookup linear in the text size rather than comparing every pair of names. `lastWord`
