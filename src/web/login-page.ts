@@ -87,7 +87,7 @@ export function loginUnavailablePage(): string {
 }
 
 // /login — the front page for visitors, the app's page: what Aresium is, the App Store badge (the request button until
-// APP_STORE is set), the demo, the four store screenshots with made-up data and three points. Search engines may show
+// APP_STORE is set), the demo, the six store screenshots with made-up data and three points. Search engines may show
 // it, unless it carries a refusal. Only the owner can log in to the website: he does it from the Empire hub (its
 // hand-off, /sso) or at /login/email, which stays reachable but is not linked here. Website pages stay English.
 // The screenshots stand one at a time in a phone frame, in a row that scrolls sideways and snaps (swipe on touch). The
@@ -95,24 +95,34 @@ export function loginUnavailablePage(): string {
 // pointer (never on touch or with reduced motion). Without JavaScript the row still scrolls and the grid stays still.
 const SHOTS = [
   {
-    file: "01-numbers",
-    caption: "The month's result, with income and expenses",
+    file: "01-month",
+    caption: "See where your money goes",
     alt: "The start screen: November's result, +€897, from €2,600 income and €1,703 expenses, above the months",
   },
   {
-    file: "02-overview",
-    caption: "Spending over the months, by category",
-    alt: "The overview: a chart of expenses from April to December, then the categories, rent first",
+    file: "02-import",
+    caption: "Your bank’s file, sorted automatically",
+    alt: "The month's expenses by category, rent first, with the import's summary: 42 new payments, 38 of them sorted",
   },
   {
-    file: "03-import",
-    caption: "A bank's file imported: 42 new payments, 38 sorted on their own",
-    alt: "The month's expenses by category, with the import's summary: 42 new payments, 38 of them sorted",
+    file: "03-private",
+    caption: "Private. We never see your payments.",
+    alt: "Settings in the light look: your payments are kept only on this iPhone and in its backup, and Lock with Face ID",
   },
   {
-    file: "04-payment",
-    caption: "Paid back by a friend: only your share counts",
-    alt: "A €128 payment for a holiday flat, with €64 of it paid back by a friend",
+    file: "04-shop",
+    caption: "What a shop costs you, month by month",
+    alt: "A made-up restaurant's page: eight payments from April to November, €251.61 spent, as a graph and a row per month",
+  },
+  {
+    file: "05-fixed-costs",
+    caption: "Your fixed costs, a month and a year",
+    alt: "The fixed costs page: seven contracts with their amount and next date, €946 a month and €11,358 a year",
+  },
+  {
+    file: "06-paid-back",
+    caption: "Shared a bill? Only your share counts.",
+    alt: "A €480 holiday house paid for four, with €120 paid back by each of three friends: only your €120 counts as spent",
   },
 ];
 const DESCRIPTION = "Aresium reads your bank's own exports, sorts your payments and shows where the money goes. "
