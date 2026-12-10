@@ -8,7 +8,7 @@ import { daysInMonth, parseDay } from "./dates.js";
 import { cashView, countReceipts, withReceiptRows, type ReceiptRow } from "./receipts/count.js";
 import { countPaybacks } from "./paybacks.js";
 import { accountBalanceSeries } from "./balances.js";
-import { currencyCode } from "../import/util.js";
+import { currencyCode, isEuro } from "../import/util.js";
 
 /** One stored payment, as plain JSON. */
 export type SourcePayment = {
@@ -111,11 +111,7 @@ function checked(transactions: readonly SourcePayment[]): SourcePayment[] {
 
 // What the dashboard counts: PayPal's bank-funding rows left out, foreign-currency purchases at their euro cost.
 const counted = (ordered: SourcePayment[]) => foldPaypalConversions(ordered.filter((p) => !isPaypalBankFunding(p)));
-// Payments stored before the readers wrote codes in capitals may still say "eur": that is the euro, too.
-const foreignCurrency = (p: SourcePayment) => {
-  const code = currencyCode(p.currency);
-  return code === undefined || code === "EUR" ? undefined : code;
-};
+const foreignCurrency = (p: SourcePayment) => isEuro(p.currency) ? undefined : currencyCode(p.currency);
 
 /** PayPal purchases in a foreign currency that have no euro conversion row (their export ids), for a warning. */
 export function unmatchedPaypalConversions(transactions: readonly SourcePayment[]): string[] {

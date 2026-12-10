@@ -25,6 +25,7 @@
 // - A transfer the bank returns counts as spending if the original debit has no matching row.
 // - Equal transfers within days can pair differently, hiding spending if the displaced transfer sorts as Savings & investing.
 import { dayNumber, parseDay } from "../dates.js";
+import { sameCurrency } from "../../import/util.js";
 import { isPaypalBankFunding, isPaypalBankWithdrawal, paypalConversionRows } from "../paypal.js";
 import type { SortingPayment } from "./merchant.js";
 
@@ -165,7 +166,7 @@ export function ownTransfers(payments: readonly TransferPayment[]): (OwnTransfer
       for (const i of incoming) {
         const distance = Math.abs(o.day - i.day);
         if (distance > TRANSFER_DAYS || o.account === i.account) continue;
-        if (o.currency && i.currency && o.currency !== i.currency) continue;
+        if (!sameCurrency(o.currency, i.currency)) continue;
         const outNamesIn = o.other !== "" && o.other === i.iban;
         const inNamesOut = i.other !== "" && i.other === o.iban;
         if (!outNamesIn && !inNamesOut && !(o.says && i.says)) continue;

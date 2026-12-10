@@ -52,3 +52,19 @@ test("source distinguishes a synthesised Uncategorised from a database category 
   assert.ok(real.categories.some((c) => c.name === "Uncategorised"));
   assert.deepEqual(buildDashboard(real).pick, { spend: ["Uncategorised"], income: [] });
 });
+
+test("payment detail returns canonical currency codes and a suffix only for foreign currencies", async (t) => {
+  let currency: string | undefined;
+  replaceQuery(t, prisma.transaction, "findUnique", async () => ({
+    id: "fictional-payment", bookingDate: new Date("2026-04-03T00:00:00Z"),
+    amount: -24, currency, tags: [],
+  }));
+  for (const [stored, expected, suffix] of [
+    ["eur", "EUR", null], [" chf ", "CHF", "CHF"], ["", "EUR", null], [undefined, "EUR", null],
+  ] as const) {
+    currency = stored;
+    const detail = await getTransactionDetail("fictional-payment");
+    assert.equal(detail?.currency, expected);
+    assert.equal(detail?.foreignCurrency, suffix);
+  }
+});

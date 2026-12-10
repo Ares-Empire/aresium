@@ -1,6 +1,7 @@
 // A receipt's text, as the iPhone's Vision read it, → shop, date, total, currency and card or cash. The register's
 // signed QR code wins where it speaks (./register-code.ts); otherwise the printed lines are read with the words of
 // ./words.ts. Nothing is guessed: a value not found is null, and `sure` says which values came from a clear line.
+import { sameCurrency } from "../../import/util.js";
 import { parseAmountStrict, parseDate } from "../readers/values.js";
 import { shopWords } from "../sorting/shop-words.js";
 import { findShop, type ShopFound } from "../sorting/starter-rules.js";
@@ -246,9 +247,10 @@ function languageOf(lines: Line[], currency: string | null): Language | null {
     if (h.language) score.set(h.language, (score.get(h.language) ?? new Set()).add(h.phrase));
   }
   let best: Language | null = null, bestScore = 0;
+  const englishCurrency = sameCurrency(currency, "GBP") || sameCurrency(currency, "USD");
   for (const language of LANGUAGES) {
     // Pounds and dollars lean English when the words alone do not decide.
-    const s = (score.get(language)?.size ?? 0) + (language === "en" && (currency === "GBP" || currency === "USD") ? 0.5 : 0);
+    const s = (score.get(language)?.size ?? 0) + (language === "en" && englishCurrency ? 0.5 : 0);
     if (s > bestScore) { best = language; bestScore = s; }
   }
   return score.size ? best : null;
@@ -407,7 +409,7 @@ export function readReceipt(input: ReceiptInput): ReceiptReading {
   const rows = receiptRows(input?.observations ?? []);
   // Dollars decide month-first dates, so read the currency from a first pass.
   const firstPass = rows.map((text, i) => readLine(text, i, false));
-  const dollars = currencyOf(firstPass, null) === "USD";
+  const dollars = sameCurrency(currencyOf(firstPass, null), "USD");
   const lines = dollars ? rows.map((text, i) => readLine(text, i, true)) : firstPass;
 
   const total = totalOf(lines);

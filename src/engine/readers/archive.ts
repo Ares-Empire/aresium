@@ -1,4 +1,5 @@
 import { XMLParser } from "fast-xml-parser";
+import { sameCurrency } from "../../import/util.js";
 import { decodeBankFile } from "./decode.js";
 import { BankFileError } from "./table.js";
 import type { BankFile, BankTxn } from "./types.js";
@@ -44,8 +45,9 @@ export function readArchive(texts: string[], read: (text: string) => BankFile): 
   if (files.length === 1) return { ...files[0].file, transactions: [...files[0].file.transactions].sort((a, b) => a.bookingDate.localeCompare(b.bookingDate)) };
   if (files.some(({ file }) => file.needsLayout)) return layout();
   const identities = files.map(({ file, own }) => file.account?.iban?.replace(/\s/g, "").toUpperCase() || own);
+  const currency = files[0]?.file.account?.currency;
   if (identities.some((id) => !id) || new Set(identities).size !== 1
-    || new Set(files.map(({ file }) => file.account?.currency ?? "EUR")).size !== 1) return accounts();
+    || files.some(({ file }) => !sameCurrency(file.account?.currency, currency))) return accounts();
   const payments = new Map<string, BankTxn>();
   for (const { file } of files) for (const txn of file.transactions) {
     const previous = payments.get(txn.externalId);
@@ -54,7 +56,7 @@ export function readArchive(texts: string[], read: (text: string) => BankFile): 
       // their fields, so two different payments that look alike can share one; a different balance after the booking
       // shows they are not the same, and then nothing is merged silently.
       const balances = previous.balance !== undefined && txn.balance !== undefined && previous.balance !== txn.balance;
-      if (previous.bookingDate !== txn.bookingDate || previous.amount !== txn.amount || previous.currency !== txn.currency
+      if (previous.bookingDate !== txn.bookingDate || previous.amount !== txn.amount || !sameCurrency(previous.currency, txn.currency)
         || previous.description !== txn.description || previous.counterparty !== txn.counterparty || balances) {
         throw new BankFileError("unknown", "Two statements give different payments with the same id. Import the statements separately and check them.");
       }

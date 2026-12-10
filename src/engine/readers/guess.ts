@@ -3,6 +3,7 @@
 // they are amounts, a balance when it moves by exactly the amounts, and so on. The header words then tell the
 // booking date from the value date, the payment text from the counterparty. The person sees the first rows read
 // this way and confirms or changes a column once; the app saves the layout for the next file.
+import { currencyCode } from "../../import/util.js";
 import { detectSeparator, type Separator } from "./csv.js";
 import { BankFileError, checkedCsvRows, readTable, trimRow } from "./table.js";
 import {
@@ -145,7 +146,9 @@ export function analyseCsv(text: string): CsvAnalysis {
       else if (values.filter((v) => normalizeIban(v)).length / values.length >= 0.8) kind = "iban";
       else if (amounts >= 0.9 && decimals >= 0.5) kind = "amount";
       else if (values.every((v) => SIGN_VALUE.test(v)) && new Set(values.map((v) => v.toLowerCase())).size <= 4) kind = "sign";
-      else if (values.every((v) => /^[A-Z]{3}$/.test(v)) && new Set(values).size <= 3) kind = "currency";
+      else if (values.every((v) => /^[A-Za-z]{3}$/.test(v)) && new Set(values.map(currencyCode)).size <= 3
+        && !wordScore(names[j], "text") && !wordScore(names[j], "counterparty")
+        && !wordScore(names[j], "kind") && !wordScore(names[j], "status")) kind = "currency";
       else if (values.every((v) => /^[\d\s/-]+$/.test(v))) kind = "number";
     }
     columns.push({ index: j, header: names[j], kind, samples: values.slice(0, 3), values: all, dateFormat, ambiguous });

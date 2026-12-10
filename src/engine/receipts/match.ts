@@ -1,6 +1,7 @@
 // A card receipt → the bank payment it belongs to, so the purchase counts once (decision D8, 2026-10-27). Exactly
 // one exact match is joined; everything else is a question for the person ("Is this the same payment?"), never
 // joined here.
+import { sameCurrency } from "../../import/util.js";
 import { dayNumber, parseDay } from "../dates.js";
 import { merchantKey, type SortingPayment } from "../sorting/merchant.js";
 import { shopWords } from "../sorting/shop-words.js";
@@ -102,14 +103,12 @@ function sameShop(shop: ReceiptShop, payment: MatchPayment): ShopSide {
 }
 
 const cents = (n: number) => Math.round(n * 100);
-const currencyOf = (code: string | null | undefined) => (code?.trim() || "EUR").toUpperCase();
 
 export function matchReceipt(receipt: MatchReceipt, payments: readonly MatchPayment[], taken: readonly string[] = []): ReceiptMatch {
   const day = parseDay(receipt?.date);
   const total = receipt?.total;
   if (!day || typeof total !== "number" || !Number.isFinite(total) || total <= 0) return { exact: null, candidates: [] };
   const used = new Set(taken);
-  const currency = currencyOf(receipt.currency);
   const shopOfReceipt = receiptShop(receipt.shop);
   type Found = ReceiptCandidate & { shop: ShopSide };
   const exact: Found[] = [], differs: Found[] = [], other: Found[] = [];
@@ -121,7 +120,7 @@ export function matchReceipt(receipt: MatchReceipt, payments: readonly MatchPaym
     if (days < 0 || days > WINDOW_DAYS) continue;
     const shop = sameShop(shopOfReceipt, payment);
     if (shop === "different") continue;
-    if (currencyOf(payment.currency) !== currency) {
+    if (!sameCurrency(payment.currency, receipt.currency)) {
       if (shop === "similar") other.push({ id: payment.id, why: "otherCurrency", days, difference: null, shop });
       continue;
     }

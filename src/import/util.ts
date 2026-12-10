@@ -31,10 +31,18 @@ export function parseDateFlexible(input: string): Date {
 }
 
 // A currency code as the file writes it, trimmed and in capitals ("eur" → "EUR"); undefined when empty or not text.
-// The engine compares codes exactly ("EUR" counts in euros), so a lowercase spelling must not make a euro payment foreign.
 export function currencyCode(input: unknown): string | undefined {
   const code = typeof input === "string" ? input.trim().toUpperCase() : "";
   return code || undefined;
+}
+
+// Older payments can have an empty or missing code. Their amounts are in euros.
+export function sameCurrency(a: unknown, b: unknown): boolean {
+  return (currencyCode(a) ?? "EUR") === (currencyCode(b) ?? "EUR");
+}
+
+export function isEuro(code: unknown): boolean {
+  return sameCurrency(code, "EUR");
 }
 
 // Looks up the first present, non-empty column from a list of candidate names.

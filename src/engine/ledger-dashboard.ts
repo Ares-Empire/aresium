@@ -5,6 +5,7 @@ import { quickSortGroups } from "./quick-sort.js";
 import { isCashWithdrawal } from "./receipts/count.js";
 import type { SourceReceipt } from "./source.js";
 import type { PaymentLink } from "../data/dashboard.js";
+import { isEuro } from "../import/util.js";
 import { shopIdentities } from "./sorting/shop-identity.js";
 export interface LedgerPaymentInfo extends SortingPayment {
   id: string;
@@ -103,7 +104,7 @@ export function buildLedgerDashboard(
       return {
         ...t,
         categorySource: info.p.categorySource,
-        paybackEligible: (info.p.currency ?? "EUR") === "EUR"
+        paybackEligible: isEuro(info.p.currency)
           && !isCashWithdrawal(
             {
               ...info.p,

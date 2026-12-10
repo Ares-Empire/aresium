@@ -10,6 +10,7 @@ import type { Category as DbCategory } from "@prisma/client";
 import type { Category, DashboardSource } from "./dashboard.js";
 import { prisma } from "../lib/db.js";
 import { berlinDay } from "./calendar.js";
+import { currencyCode, isEuro } from "../import/util.js";
 import { buildDashboardSource, unmatchedPaypalConversions, UNCATEGORISED, type DashboardSourceInput } from "../engine/source.js";
 
 const ym = (d: Date) => d.toISOString().slice(0, 7);
@@ -357,6 +358,7 @@ export async function getTransactionDetail(id: string) {
       place: row.place,
       amount: row.amount,
       currency: "EUR",
+      foreignCurrency: null,
       bookingDate: row.date,
       valueDate: null,
       balance: null,
@@ -384,11 +386,13 @@ export async function getTransactionDetail(id: string) {
     return null;
   const catName = t.category?.name ?? "Uncategorised";
   const accent = categoryMeta(catName, t.category?.color).color;
+  const currency = currencyCode(t.currency) ?? "EUR";
   return {
     id: t.id,
     place: t.counterparty || t.description,
     amount: Number(t.amount),
-    currency: t.currency,
+    currency,
+    foreignCurrency: isEuro(currency) ? null : currency,
     bookingDate: ymd(t.bookingDate),
     valueDate: t.valueDate ? ymd(t.valueDate) : null,
     balance: t.balance != null ? Number(t.balance) : null,
