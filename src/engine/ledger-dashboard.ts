@@ -40,6 +40,26 @@ export const emptyLedgerSettings = (): LedgerSettings => ({
   cashEntries: [],
   learned: {}
 });
+/**
+ * The shop identity of every name the dashboard compares: each payment's merchant key and its name-only key, the
+ * stored own names and the learned choices. Identities depend on the supplied set (shopIdentities), so an action
+ * on "the shop" (renaming it, switching its category, applying a learned choice to a new import) uses this same
+ * set to see the shops the page shows. Pass all of the person's payments, cash entries included.
+ */
+export function ledgerShopIdentities(
+  payments: readonly SortingPayment[],
+  settings: Pick<LedgerSettings, "names" | "learned">) {
+  const keys = payments.map(merchantKey);
+  const probes = payments.map((p) => merchantKey({
+    counterparty: p.counterparty || p.description
+  }));
+  const universe = [...keys, ...probes, ...Object.keys(settings.names), ...Object.keys(settings.learned)];
+  const resolved = shopIdentities(universe);
+  return {
+    keys,
+    identities: new Map(universe.map((key, i) => [key, resolved[i]]))
+  };
+}
 /** Naming is applied after counting, and never enters bank ids, sorting or PayPal currency folding. */
 export function buildLedgerDashboard(
   source: DashboardSource,
@@ -47,14 +67,8 @@ export function buildLedgerDashboard(
   settings = emptyLedgerSettings(),
   today = "") {
   const dashboard = buildDashboard(source);
-  const keys = payments.map(merchantKey);
-  const probes = payments.map((p) => merchantKey({
-    counterparty: p.counterparty || p.description
-  }));
-  const universe = [...keys, ...probes, ...Object.keys(settings.names), ...Object.keys(settings.learned)];
-  const resolved = shopIdentities(universe);
-  const identities = resolved.slice(0, keys.length);
-  const identityFor = new Map(universe.map((key, i) => [key, resolved[i]]));
+  const { keys, identities: identityFor } = ledgerShopIdentities(payments, settings);
+  const identities = keys.map((key) => identityFor.get(key)!);
   const rules = new Map<string, string>();
   for (const key of Object.keys(settings.names).sort()) {
     const identity = identityFor.get(key)!;

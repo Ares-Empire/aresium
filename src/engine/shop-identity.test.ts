@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DEFAULT_CATEGORIES, learn, merchantKey, parseVrBankCsv, readBankText, shopIdentities, sortPayments } from "./index.js";
+import { DEFAULT_CATEGORIES, learn, merchantKey, parsePaypalCsv, parseVrBankCsv, readBankText, shopIdentities, sortPayments,
+  type TransferPayment } from "./index.js";
 import { cardMerchant } from "./sorting/merchant.js";
 
 const identities = (...names: string[]) => shopIdentities(names.map((counterparty) => merchantKey({ counterparty })));
@@ -196,4 +197,182 @@ test("identity learning leaves structural matches and unrelated existing starter
     { categoryId: "own-transfers", source: "structural" }, { categoryId: "custom", source: "learned" },
     { categoryId: "groceries", source: "starter" }, { categoryId: null, source: null },
   ]);
+});
+
+// Card descriptors print the shop's short name, an asterisk, then the product. Made-up shop names only.
+const descriptorCases: [string, string[], string[]][] = [
+  // 1. A descriptor joins its plain shop, with or without a space before the asterisk.
+  ["descriptor and plain shop", ["fiktiva* cloud sub", "fiktiva"], ["fiktiva", "fiktiva"]],
+  ["space before the asterisk", ["fiktiva *cloud sub", "fiktiva"], ["fiktiva", "fiktiva"]],
+  ["no space at all", ["fiktiva*cloud sub", "fiktiva"], ["fiktiva", "fiktiva"]],
+  // 2. Without a plain head key nothing changes.
+  ["descriptor alone", ["fiktiva* cloud sub"], ["fiktiva cloud sub"]],
+  ["unrelated keys", ["fiktiva* cloud sub", "fiktivb", "cloud sub", "fiktiv", "fiktivaa"],
+    ["fiktiva cloud sub", "fiktivb", "cloud sub", "fiktiv", "fiktivaa"]],
+  ["descriptors only", ["fiktiva* cloud sub", "fiktiva *storage"], ["fiktiva cloud sub", "fiktiva storage"]],
+  ["head only as another descriptor", ["fiktiva* box", "fiktiva box* mini"], ["fiktiva box", "fiktiva box mini"]],
+  // 3. Several descriptors with the same head.
+  ["several descriptors", ["fiktiva* cloud sub", "fiktiva *storage", "fiktiva"], ["fiktiva", "fiktiva", "fiktiva"]],
+  // 4. Payment processors are not shops.
+  ["sumup", ["sumup *baeckerei fiktiv", "sumup"], ["sumup baeckerei fiktiv", "sumup"]],
+  ["square", ["sq *cafe fiktiv", "sq"], ["sq cafe fiktiv", "sq"]],
+  // 5. Known shops: Penny is a whole-name list entry, REWE a word the list finds inside longer names.
+  ["head is a known shop", ["penny* fiktivprodukt", "penny"], ["penny", "penny"]],
+  ["two different known shops", ["penny* rewe", "penny"], ["rewe", "penny"]],
+  ["descriptor already a known shop", ["fiktiva* rewe", "fiktiva"], ["rewe", "fiktiva"]],
+  // The second half of that guard: a word or prefix rule already tied the descriptor to a known shop.
+  ["descriptor tied to a known shop by its first and last words", ["fiktiva", "fiktiva* cloud zeta", "fiktiva rewe zeta"],
+    ["fiktiva", "rewe", "rewe"]],
+  ["descriptor tied to a known shop by a prefix", ["fiktiva", "fiktiva* cloud", "fiktiva cloud rewe"],
+    ["fiktiva", "rewe", "rewe"]],
+  // The join runs last: no later rule carries the plain head anywhere through its descriptor.
+  ["prefix keeps the plain head", ["fiktiva", "fiktiva* cloud sub", "fiktiva cloud subscriptions"],
+    ["fiktiva", "fiktiva", "fiktiva cloud subscriptions"]],
+  ["descriptors with crossed heads", ["fiktiva", "penny", "fiktiva* penny", "penny* fiktiva"],
+    ["fiktiva", "penny", "fiktiva", "penny"]],
+  // Several asterisks: the head ends at the first. With two supplied heads for one name the longest wins, so the
+  // two plain shops stay apart.
+  ["several asterisks", ["fiktiva* cloud* sub", "fiktiva"], ["fiktiva", "fiktiva"]],
+  ["one name, two heads", ["fiktiva", "fiktiva zed", "fiktiva* zed foo", "fiktiva zed* foo"],
+    ["fiktiva", "fiktiva zed", "fiktiva zed", "fiktiva zed"]],
+  // Legal suffixes are cleaned off heads and plain shops alike.
+  ["legal suffixes", ["fiktiva gmbh", "fiktiva gmbh* cloud sub", "fiktiva ltd* storage"], ["fiktiva", "fiktiva", "fiktiva"]],
+  // A plain key spelled like a descriptor once cleaned is the same name: both stay together, and join the head
+  // only when it is supplied (a known limit: "fiktiva zed" may be a shop of its own).
+  ["plain and descriptor spelling, no head", ["fiktiva zed", "fiktiva* zed"], ["fiktiva zed", "fiktiva zed"]],
+  ["plain and descriptor spelling", ["fiktiva", "fiktiva zed", "fiktiva* zed"], ["fiktiva", "fiktiva", "fiktiva"]],
+  // A head that is itself a joined descriptor's name leads on to its own head.
+  ["chain", ["fiktiva", "fiktiva* box", "fiktiva box", "fiktiva box* mini"], ["fiktiva", "fiktiva", "fiktiva", "fiktiva"]],
+  ["chain without the middle plain key", ["fiktiva", "fiktiva* box", "fiktiva box* mini"],
+    ["fiktiva", "fiktiva", "fiktiva box mini"]],
+  // Platforms that sell other companies' products: their descriptors never join the platform's plain name.
+  ["google play", ["google", "google *fiktivgame", "google*probewerk"], ["google", "google fiktivgame", "google probewerk"]],
+  ["paddle", ["paddle.net", "paddle.net* fiktivapp", "paddle.net* probewerk"],
+    ["paddle net", "paddle net fiktivapp", "paddle net probewerk"]],
+  ["a platform name inside a longer head is a shop", ["fikt google", "fikt google* cloud"],
+    ["fikt google", "fikt google"]],
+];
+
+function permutations<T>(items: readonly T[]): T[][] {
+  if (items.length <= 1) return [[...items]];
+  return items.flatMap((item, index) =>
+    permutations([...items.slice(0, index), ...items.slice(index + 1)]).map((rest) => [item, ...rest]));
+}
+const byKey = (keys: readonly string[]) => {
+  const identities = shopIdentities([...keys]);
+  return Object.fromEntries(keys.map((key, index) => [key, identities[index]]));
+};
+
+test("a card descriptor joins its plain shop, never a processor or a different known shop", async (t) => {
+  for (const [label, keys, expected] of descriptorCases) {
+    await t.test(label, () => assert.deepEqual(shopIdentities(keys), expected));
+  }
+});
+
+test("descriptor identities do not depend on the order of the keys", () => {
+  for (const [label, keys, expected] of descriptorCases) {
+    const wanted = Object.fromEntries(keys.map((key, index) => [key, expected[index]]));
+    for (const order of permutations(keys)) assert.deepEqual(byKey(order), wanted, `${label}: ${order.join(" | ")}`);
+  }
+  // All cases in one set: rotations, the reverse and seeded shuffles give every key the same identity.
+  const all = [...new Set(descriptorCases.flatMap(([, keys]) => keys))];
+  const wanted = byKey(all);
+  assert.equal(wanted["fiktiva* cloud sub"], "fiktiva");
+  const orders = [[...all].reverse(), ...all.map((_, shift) => [...all.slice(shift), ...all.slice(0, shift)])];
+  let seed = 430;
+  const random = () => (seed = seed * 48271 % 2147483647) / 2147483647;
+  for (let round = 0; round < 50; round++) {
+    const order = [...all];
+    for (let index = order.length - 1; index > 0; index--) {
+      const other = Math.floor(random() * (index + 1));
+      [order[index], order[other]] = [order[other], order[index]];
+    }
+    orders.push(order);
+  }
+  for (const order of orders) assert.deepEqual(byKey(order), wanted, order.join(" | "));
+});
+
+test("descriptors of platforms that sell other companies' products never join the platform", () => {
+  // Card statement spellings, sellers made up. Each platform's plain name is supplied too.
+  const platforms: [plain: string, descriptors: string[]][] = [
+    ["Google", ["GOOGLE *Fiktivgame", "GOOGLE*PROBEWERK"]],
+    ["Google LLC", ["GOOGLE *Fiktivgame"]],
+    ["Paddle.net", ["PADDLE.NET* FIKTIVAPP", "PADDLE.NET* PROBEWERK"]],
+    ["Paddle.com", ["PADDLE.COM* FIKTIVAPP"]],
+    ["FS", ["FS *FIKTIVSOFT", "FS* PROBEWERK"]],
+    ["FSPRG", ["FSPRG*FIKTIVSOFT"]],
+    ["FastSpring", ["FASTSPRING* FIKTIVSOFT"]],
+    ["DRI", ["DRI*FIKTIVSOFT", "DRI*PROBEWERK"]],
+    ["Digital River", ["DIGITAL RIVER*FIKTIVSOFT"]],
+    ["2CO.COM", ["2CO.COM*FIKTIVSOFT", "2CO.COM*PROBEWERK"]],
+    ["2Checkout.com", ["2CHECKOUT.COM*FIKTIVSOFT"]],
+    ["Verifone", ["VERIFONE*FIKTIVSOFT"]],
+    ["AMZN Mktp DE", ["AMZN Mktp DE*2X3Y45Z67", "AMZN Mktp DE*8K1L2M3N4"]],
+    ["Amazon.de", ["AMAZON.DE*AB1CD2EF3", "AMAZON.DE*QR4ST5UV6"]],
+    ["Amazon", ["AMAZON *FIKTIVSHOP"]],
+    ["Microsoft", ["MICROSOFT*STORE", "MICROSOFT*FIKTIVGAME"]],
+    ["MSFT", ["MSFT * FIKTIVAPP"]],
+    ["Apple", ["APPLE* FIKTIVAPP"]],
+    ["APL", ["APL*FIKTIVAPP"]],
+    ["iTunes.com", ["ITUNES.COM*FIKTIVAPP"]],
+    ["Xsolla", ["XSOLLA *FIKTIVGAME", "XSOLLA*PROBEWERK"]],
+    ["eBay", ["EBAY O*FIKTIVORDER"]],
+  ];
+  for (const [plain, descriptors] of platforms) {
+    const keys = [plain, ...descriptors].map((counterparty) => merchantKey({ counterparty }));
+    assert.ok(keys.slice(1).every((key) => key.includes("*")), `${plain}: ${keys.join(" | ")}`);
+    // The plain name pulls no descriptor: each keeps the identity it has without it, alone or with the others.
+    assert.deepEqual(shopIdentities(keys).slice(1), shopIdentities(keys.slice(1)), plain);
+    for (const [index, descriptor] of keys.slice(1).entries()) {
+      assert.equal(shopIdentities([keys[0], descriptor])[1], shopIdentities([descriptor])[0], descriptors[index]);
+    }
+  }
+});
+
+test("a choice learned for one Google Play app does not sort another app's payments", () => {
+  const categories = [...DEFAULT_CATEGORIES, { id: "games" }];
+  const rows: TransferPayment[] = ["GOOGLE *Fiktivgame", "GOOGLE *Probewerk", "Google"].map((counterparty, index) => ({
+    source: "bank", account: "bank", date: `2026-01-0${index + 1}`, amount: -4.99, currency: "EUR", counterparty,
+    description: "", externalId: `google-${index}`, raw: {},
+  }));
+  const learned = learn({}, rows[0], "games");
+  assert.deepEqual(sortPayments(rows, { categories, learned }).map((result) => result.source === "learned"),
+    [true, false, false]);
+});
+
+test("a PayPal export descriptor and the bank's PayPal line are one shop, and learned choices follow", async (t) => {
+  const paypalCsv = ["Datum,Name,Typ,Währung,Brutto,Netto,Transaktionscode,Auswirkung auf Guthaben,Absender E-Mail-Adresse",
+    `03.03.2026,FIKTIVA* CLOUD SUB,Allgemeine Zahlung,EUR,"-9,99","-9,99",FICTIONAL-SUB-1,Debit,`,
+    `05.01.2026,FIKTIVA,Allgemeine Zahlung,EUR,"-4,99","-4,99",FICTIONAL-OLD-1,Debit,`].join("\n");
+  const bankCsv = ["IBAN Auftragskonto;Buchungstag;Valutadatum;Name Zahlungsbeteiligter;Buchungstext;Verwendungszweck;Betrag;Währung;Soll/Haben;Saldo nach Buchung",
+    ";04.03.2026;04.03.2026;PayPal Europe S.a.r.l. et Cie S.C.A;Basislastschrift;PP.4711.PP . Ihr Einkauf bei FIKTIVA. CLOUD SUB;9,99;EUR;S;123,45"].join("\n");
+  const rows = (source: "bank" | "paypal", text: string): TransferPayment[] =>
+    (source === "paypal" ? parsePaypalCsv(text) : parseVrBankCsv(text)).transactions.map((row) => ({
+      source, account: source, date: row.bookingDate, amount: Number(row.amount), currency: row.currency,
+      counterparty: row.counterparty, description: row.description, externalId: row.externalId, raw: row.raw,
+    }));
+  const [subscription, older] = rows("paypal", paypalCsv);
+  const [bankLine] = rows("bank", bankCsv);
+  // Merchant keys stay exactly as they are; only the identity joins them.
+  const keys = [subscription, older, bankLine].map(merchantKey);
+  assert.deepEqual(keys, ["fiktiva* cloud sub", "fiktiva", "fiktiva"]);
+  await t.test("one identity", () => {
+    assert.deepEqual(shopIdentities([keys[0], keys[2]]), ["fiktiva", "fiktiva"]);
+    assert.deepEqual(shopIdentities(keys), ["fiktiva", "fiktiva", "fiktiva"]);
+  });
+
+  await t.test("learned choices follow", () => {
+    const categories = [...DEFAULT_CATEGORIES, { id: "custom" }];
+    const learned = learn({}, bankLine, "custom");
+    assert.deepEqual(learned, { fiktiva: "custom" });
+    // The bank's PayPal line is the top-up (an own transfer); the PayPal purchases take the learned choice.
+    assert.deepEqual(sortPayments([bankLine, subscription, older], { categories, learned }), [
+      { categoryId: "own-transfers", source: "structural" },
+      { categoryId: "custom", source: "learned" }, { categoryId: "custom", source: "learned" },
+    ]);
+    // A learned key counts as supplied even without a plain payment, and the choice works the other way round.
+    assert.deepEqual(sortPayments([subscription], { categories, learned }), [{ categoryId: "custom", source: "learned" }]);
+    assert.deepEqual(sortPayments([older], { categories, learned: learn({}, subscription, "custom") }),
+      [{ categoryId: "custom", source: "learned" }]);
+  });
 });
