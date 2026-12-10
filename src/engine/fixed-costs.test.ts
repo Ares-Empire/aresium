@@ -801,6 +801,67 @@ test("A separate purchase cannot restart an ended half-yearly fee", () => {
 });
 
 const runningCents = (payments: NamedTxn[]) => list(find(payments), "expenses").monthlyCents;
+const shopOn = (date: string) => row("reference", date, -12, "Fictional Shop", "shop");
+const shape = (payments: NamedTxn[]) => find(payments).map((e) => [e.cadence, e.count, e.last, e.running]);
+
+test("Review A: an off-cycle first anchor does not set a quarterly base's phase", () => {
+  const base = [
+    ...rows(["2025-02-01", "2025-04-01", "2025-07-01", "2025-10-01", "2026-01-01"], -90),
+    shopOn("2026-05-20")
+  ];
+  const ended = [["quarterly", 5, "2026-01-01", false]];
+  const resumed = [["quarterly", 6, "2026-04-01", true]];
+  assert.deepEqual(shape(base), ended);
+  const february = [...base, row("february", "2026-02-01", -130)];
+  const april = [...base, row("april", "2026-04-01", -130)];
+  assert.deepEqual([shape(february), shape(april)], [ended, resumed]);
+  assert.equal(runningCents(february), 0);
+  assert.equal(runningCents(april), 3000);
+});
+
+test("Review A: a first anchor mapped across a month boundary does not set the phase", () => {
+  const e = find([
+    ...rows(["2025-03-31", "2025-06-15", "2025-09-15", "2025-12-15", "2026-03-15"], -90),
+    ...["2025-07-15", "2025-10-15", "2026-01-15", "2026-04-15"].map((day, i) =>
+      row("purchase" + i, day, -[130, 160, 200, 250][i]))
+  ]);
+  assert.deepEqual(e.map((entry) => [entry.cadence, entry.count, entry.last]), [["quarterly", 5, "2026-03-15"]]);
+});
+
+test("Review A: a monthly anchor far from the usual day does not free its real month for a fill", () => {
+  const e = find([
+    ...rows([
+      "2025-01-01", "2025-02-01", "2025-03-01", "2025-04-01", "2025-05-17", "2025-07-01", "2025-08-01",
+      "2025-09-01", "2025-10-01"
+    ], -20),
+    row("may", "2025-05-01", -55)
+  ]);
+  assert.deepEqual(e.map((entry) => [entry.cadence, entry.count]), [["monthly", 9]]);
+});
+
+test("Review A: an off-day last anchor gives no next slot", () => {
+  const p = [
+    ...rows([
+      "2025-01-01", "2025-02-01", "2025-03-01", "2025-04-01", "2025-05-01", "2025-06-01", "2025-07-01",
+      "2025-08-01", "2025-09-17"
+    ], -20),
+    row("november", "2025-11-01", -55),
+    shopOn("2025-11-20")
+  ];
+  assert.deepEqual(shape(p), [["monthly", 9, "2025-09-17", false]]);
+  assert.equal(runningCents(p), 0);
+});
+
+test("Review A: an off-cycle last anchor gives no next slot", () => {
+  const p = [
+    ...rows(["2025-01-01", "2025-04-01", "2025-07-01", "2025-10-01", "2025-12-01"], -90),
+    row("march", "2026-03-01", -130),
+    shopOn("2026-05-20")
+  ];
+  assert.deepEqual(shape(p), [["quarterly", 5, "2025-12-01", false]]);
+  assert.equal(runningCents(p), 0);
+});
+
 const januaryToMarch = ["2026-01-01", "2026-02-01", "2026-03-01"];
 const gymMonths = ["2026-01-01", "2026-03-01", "2026-04-01", "2026-05-01", "2026-06-01", "2026-07-01"];
 
@@ -935,7 +996,6 @@ test("Combined bookings only decorate standalone entries and are independent of 
     return Math.floor(seed / 2 ** 32 * bound);
   };
   const day = (month: number, date: number) => new Date(Date.UTC(2025, month, date)).toISOString().slice(0, 10);
-  const monthOf = (date: string) => Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7));
   let trailingExtensions = 0;
   let priceReductions = 0;
   for (let trial = 0; trial < 400; trial++) {
@@ -980,8 +1040,9 @@ test("Combined bookings only decorate standalone entries and are independent of 
         priceReductions++;
       if (entry.running && !old.running) {
         assert.ok(entry.cadence === "monthly" || entry.cadence === "quarterly", `trial ${trial}: long fee revived`);
-        const monthsLater = monthOf(entry.last) - monthOf(old.last);
-        assert.ok(monthsLater >= 1 && monthsLater <= CADENCES[entry.cadence].months, `trial ${trial}: trailing slot`);
+        const daysLater = (Date.parse(entry.last) - Date.parse(old.last)) / 86400000;
+        const cadence = CADENCES[entry.cadence];
+        assert.ok(daysLater >= cadence.min - 10 && daysLater <= cadence.max + 10, `trial ${trial}: trailing slot`);
         assert.equal(entry.ids.filter((id) => dates.get(id)! > old.last).length, 1, `trial ${trial}: trailing count`);
         allowedIncrease[entry.side] += entry.monthlyCents;
         trailingExtensions++;

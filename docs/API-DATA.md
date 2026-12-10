@@ -287,13 +287,18 @@ The first month is excluded when its earliest payment is after day 7. Each fixed
 app briefs 208/216/217, including steady days, price steps and extras carried by combined bookings.
 The newest bank payment is the reference for running status; `today` controls whether the UI says next or last.
 
-Whole bookings establish the cadence, anchor and price. Once established, a monthly or quarterly
-series can take larger bookings in empty in-phase slots within five days of the usual payment day.
-The window runs from one slot before the first anchor to one slot after the last. A half-yearly or
-yearly candidate can lend its bookings to one base when they all fit and the extras keep its cadence.
-The lender's last date stays the same. An ordinary fill counts toward every base whose eligible slot
-it fits and can update the last date and running status. Its remainder is discarded, and the original
-booking still counts as irregular for the clean-span veto.
+Whole bookings establish the cadence, anchor and price. A monthly or quarterly base's eligible slots
+are its empty slots, from one slot before its first anchor to one slot after its last, that are in step
+with the anchors next to them. The two anchors before the booking and the two after it, where they
+exist, must each be within five days of the usual payment day and a whole number of periods from the
+slot. An anchor off the usual day or off that step gives its neighbouring slots no phase. A booking
+can fill an eligible slot if it is within five days of the usual day and exceeds the base's price on
+that date.
+
+A half-yearly or yearly candidate can lend its bookings to one base when they all fit and the extras
+keep its cadence. The lender's last date stays the same. An ordinary fill counts toward every base
+whose eligible slot it fits. A trailing fill can keep each of those bases running one more period.
+The remainder is discarded, and the original booking still counts as irregular for the clean-span veto.
 
 The finder has these known limits.
 
@@ -310,6 +315,8 @@ The finder has these known limits.
   by two purchases at a different price.
 - A candidate that fails the clean-span veto can still lend bookings to an established base. A
   trailing loan or fill can extend its running status by one period.
+- A combined booking beside an off-day or off-step anchor can be missed. The base can appear ended
+  early, and a lender whose booking falls there keeps its whole price.
 
 Payment rows additionally carry `nameKey`, `fixedCostKey`, `ledgerSequence`, `bankName`, `merchant`.
 These are display identity metadata; they never change `id`, `externalId`, bank text, sorting or accounting.

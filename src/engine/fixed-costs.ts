@@ -223,9 +223,16 @@ function splitCombined(payments: Payment[]): Series[] {
     const occupied = new Set(anchors.map(slotFor));
     const augmented = anchors.slice();
     const priceAt = (p: Payment) => anchors.filter((a) => a.date <= p.date).at(-1)?.cents ?? anchors[0].cents;
+    const onDay = (p: Payment) => distance(new Date(p.date).getUTCDate(), usual) <= 5;
+    // The two anchors before and two after the booking set its slot's phase.
+    // An anchor off the usual day or off that step gives its neighbouring slots no phase.
+    const inStep = (near: Payment[], slot: number) =>
+      near.every((a) => onDay(a) && (slot - slotFor(a)) % months === 0);
     const canFill = (p: Payment, slot: number) => !occupied.has(slot)
-      && slot >= first - months && slot <= last + months && (slot - first) % months === 0
-      && distance(new Date(p.date).getUTCDate(), usual) <= 5 && p.cents > priceAt(p);
+      && slot >= first - months && slot <= last + months
+      && inStep(anchors.filter((a) => a.date <= p.date).slice(-2), slot)
+      && inStep(anchors.filter((a) => a.date > p.date).slice(0, 2), slot)
+      && onDay(p) && p.cents > priceAt(p);
     const fill = (p: Payment) => {
       occupied.add(slotFor(p));
       augmented.push({ ...p, cents: priceAt(p) });
