@@ -103,6 +103,7 @@ interface Series {
 const gap = (a: number, b: number) => (b - a) / 86400000;
 const distance = (a: number, b: number) => Math.min(Math.abs(a - b), 31 - Math.abs(a - b));
 const chronological = (a: Payment, b: Payment) => a.date - b.date || a.order - b.order;
+const countedCents = (row: NamedTxn) => Math.round(Math.abs(row.counted ?? row.amount) * 100);
 function usualDay(dates: number[]) {
   const days = dates.map((d) => new Date(d).getUTCDate());
   return Array.from(
@@ -198,87 +199,74 @@ function splitCombined(payments: Payment[]): Series[] {
   const result: Series[] = [];
   while (true) {
     const seeds = mergePriceSteps(amountSeries(remaining)).sort((a, b) => a.at(-1)!.cents - b.at(-1)!.cents);
-    const regular: Series[] = seeds.flatMap(
+    const regular = seeds.flatMap(
       (seed) => {
         const cadence = cadenceFor(seed.map((p) => p.date));
         return cadence
           ? [{
             payments: seed,
-            anchors: seed,
             cadence
           }]
           : [];
       });
+    const reserved = new Set(regular.flatMap((s) => s.payments.map((p) => p.row.id)));
     let found: Series | undefined;
     for (const seed of seeds) {
-      if (seed.length < 2)
+      // Remainders can form their own series, but only whole bookings can anchor a split.
+      if (seed.length < 3 || seed.some((p) => p.cents !== countedCents(p.row)))
         continue;
       const dates = seed.map((p) => p.date);
       const original = cadenceFor(dates);
       if (!steady(dates) || (original && CADENCES[original].months >= 6))
         continue;
-      const gaps = dates.slice(1).map((d, i) => gap(dates[i], d));
-      const ownIDs = new Set(seed.map((p) => p.row.id));
       const usual = usualDay(dates).day;
       const phase = period(dates[0], usual);
+      const lastSlot = period(dates.at(-1)!, usual);
       for (const cadence of ["monthly", "quarterly"] as const) {
         const c = CADENCES[cadence];
+        // Combined bookings can extend a cadence shown by three consecutive anchors.
         if ((original && original !== cadence)
-          || !gaps.some((n) => (n >= c.min && n <= c.max) || (n >= c.min * 2 && n <= c.max * 2)))
+          || !dates.some((_, i) => i + 2 < dates.length && cadenceFor(dates.slice(i, i + 3)) === cadence))
           continue;
-        const ownSlots = new Set(dates.map((d) => period(d, usual)));
         const carriedCents = (p: Payment) => seed.filter((s) => s.row.date <= p.row.date).at(-1)?.cents
           ?? seed[0].cents;
-        const canCarry = (p: Payment) => (period(p.date, usual) - phase) % c.months === 0
-          && !ownSlots.has(
-            period(p.date, usual))
+        const occupied = new Set(dates.map((d) => period(d, usual)));
+        const canCarry = (p: Payment, slot: number) => (slot - phase) % c.months === 0
+          && slot <= lastSlot + c.months && !occupied.has(slot)
           && distance(new Date(p.date).getUTCDate(), usual) <= 5
           && p.cents > carriedCents(p);
-        const reserved = new Set(regular.flatMap((s) => s.payments.map((p) => p.row.id)));
-        const occupied = new Set(ownSlots);
-        const augmented = seed.slice();
+        const share = (p: Payment) => ({ ...p, cents: carriedCents(p) });
+        let augmented = seed.slice();
+        for (const p of remaining) {
+          const slot = period(p.date, usual);
+          if (reserved.has(p.row.id) || !canCarry(p, slot))
+            continue;
+          occupied.add(slot);
+          augmented.push(share(p));
+        }
+        augmented.sort(chronological);
+        // The base must qualify before any long-cadence candidate lends its bookings.
+        if (cadenceFor(augmented.map((p) => p.date)) !== cadence)
+          continue;
         for (const owner of regular) {
-          if (CADENCES[owner.cadence!].months < 6 || CADENCES[owner.cadence!].months <= c.months
-            || !owner.payments.every((p) => canCarry(p) && !occupied.has(period(p.date, usual))))
+          if (CADENCES[owner.cadence].months < 6)
+            continue;
+          const slots = owner.payments.map((p) => period(p.date, usual));
+          if (new Set(slots).size !== slots.length || !owner.payments.every((p, i) => canCarry(p, slots[i])))
             continue;
           const extras = owner.payments.map((p) => ({
             ...p,
             cents: p.cents - carriedCents(p)
           }));
-          if (mergePriceSteps(amountSeries(extras)).some(
-            (s) => s.length === extras.length && cadenceFor(s
-              .map((p) => p.date)) === owner.cadence)) {
-            for (const p of owner.payments) {
-              occupied.add(period(p.date, usual));
-              augmented.push({
-                ...p,
-                cents: carriedCents(p)
-              });
-            }
-          }
+          if (!mergePriceSteps(amountSeries(extras)).some(
+            (s) => s.length === extras.length && cadenceFor(s.map((p) => p.date)) === owner.cadence))
+            continue;
+          const withLoan = augmented.concat(owner.payments.map(share)).sort(chronological);
+          if (cadenceFor(withLoan.map((p) => p.date)) !== cadence)
+            continue;
+          slots.forEach((slot) => occupied.add(slot));
+          augmented = withLoan;
         }
-        // Two anchors need a recurring extra to establish the series, at any cadence (T883, and its
-        // monthly twin from the PR 6 review). Other larger payments on the usual day could just be
-        // visits to the same shop. Known limits (PR 6 fix check, 2026-12-07): a real fee paid twice on
-        // its own and once inside a combined booking waits for a third standalone payment; and the
-        // recurring-extra loop above can still carry slots from a half-yearly/yearly candidate that the
-        // overlap check in fixedCostEntries later drops (two similar same-day amounts plus two similar
-        // larger ones half a year apart; older than PR 6). Harm: a small false fixed cost, removable.
-        if (seed.length >= 3) {
-          for (const p of remaining) {
-            const slot = period(p.date, usual);
-            if (ownIDs.has(p.row.id) || reserved.has(p.row.id) || !canCarry(p) || occupied.has(slot))
-              continue;
-            occupied.add(slot);
-            augmented.push({
-              ...p,
-              cents: carriedCents(p)
-            });
-          }
-        }
-        augmented.sort(chronological);
-        if (cadenceFor(augmented.map((p) => p.date)) !== cadence)
-          continue;
         found = {
           payments: augmented,
           anchors: seed,
@@ -334,7 +322,7 @@ export function fixedCostEntries(
           {
             row,
             order,
-            cents: Math.round(Math.abs(row.counted ?? row.amount) * 100),
+            cents: countedCents(row),
             date: date(row.date)
           });
         groups.set(key, group);

@@ -67,6 +67,107 @@ const dashboard = (transactions: NamedTxn[]) => ({
   transactions
 });
 const find = (payments: NamedTxn[]) => entries(dashboard(payments));
+
+test("R1: four standalone rent payments are monthly", () => {
+  const found = find(rows());
+  assert.deepEqual(found.map((e) => [e.cadence, e.count, e.cents]), [["monthly", 4, 80000]]);
+});
+
+test("R2: streaming retains all six months and uses the new price", () => {
+  const found = find([
+    ...rows(["2026-01-01", "2026-02-01", "2026-03-01"], -9.99, "old", "Fictional Stream", "stream"),
+    ...rows(["2026-04-01", "2026-05-01", "2026-06-01"], -13.99, "new", "Fictional Stream", "stream")
+  ]);
+  assert.deepEqual(found.map((e) => [e.cadence, e.count, e.cents]), [["monthly", 6, 1399]]);
+});
+
+test("R3: three standalone insurance payments are quarterly", () => {
+  const found = find(rows(["2026-01-03", "2026-04-03", "2026-07-03"], -120, "policy", "Fictional Cover", "cover"));
+  assert.deepEqual(found.map((e) => [e.cadence, e.count, e.cents]), [["quarterly", 3, 12000]]);
+});
+
+test("R5: a combined gym booking fills the gap between three monthly anchors", () => {
+  const found = find([
+    ...rows(["2026-02-01", "2026-04-01", "2026-05-01"], -40, "gym", "Fictional Gym", "gym"),
+    row("combined", "2026-03-01", -100, "Fictional Gym", "gym")
+  ]);
+  assert.deepEqual(found.map((e) => [e.cadence, e.count, e.cents]), [["monthly", 4, 4000]]);
+  assert.ok(found[0].ids.includes("combined"));
+});
+
+test("R6: two retained half-yearly fee bookings also count toward the monthly gym series", () => {
+  const found = find([
+    ...rows([
+      "2026-01-01", "2026-03-01", "2026-04-01", "2026-05-01", "2026-06-01", "2026-07-01", "2026-09-01"
+    ], -40, "gym", "Fictional Gym", "gym"),
+    ...rows(["2026-02-01", "2026-08-01"], -100, "combined", "Fictional Gym", "gym")
+  ]);
+  assert.deepEqual(found.map((e) => [e.cadence, e.count, e.cents]), [
+    ["monthly", 9, 4000], ["halfYearly", 2, 6000]
+  ]);
+  assert.deepEqual(found[1].ids, ["combined1", "combined0"]);
+});
+
+test("R7: a combined booking fills the slot just after three consecutive anchors", () => {
+  const found = find([
+    ...rows(["2026-01-03", "2026-02-03", "2026-03-03"], -25),
+    row("combined", "2026-04-03", -85)
+  ]);
+  assert.deepEqual(found.map((e) => [e.cadence, e.count, e.cents, e.last]), [["monthly", 4, 2500, "2026-04-03"]]);
+});
+
+test("F3: two quarterly anchors cannot borrow two half-yearly bookings to establish a series", () => {
+  assert.deepEqual(find([
+    ...rows(["2026-01-15", "2026-04-15"], -5, "small"),
+    ...rows(["2026-07-15", "2027-01-15"], -40, "large"),
+    row("purchase", "2026-09-02", -200)
+  ]), []);
+});
+
+test("P4m: two larger purchases cannot join three scattered monthly purchases into a series", () => {
+  assert.deepEqual(find([
+    row("march", "2026-03-24", -6.67),
+    row("april", "2026-04-24", -5.23),
+    row("may", "2026-05-24", -19.26),
+    row("june", "2026-06-24", -26.35),
+    row("july", "2026-07-24", -6)
+  ]), []);
+});
+
+test("P4q: two larger purchases cannot join three scattered quarterly purchases into a series", () => {
+  assert.deepEqual(find([
+    row("first", "2025-02-24", -6.67),
+    row("second", "2025-05-24", -5.23),
+    row("third", "2025-08-24", -19.26),
+    row("fourth", "2025-11-24", -26.35),
+    row("fifth", "2026-02-24", -6)
+  ]), []);
+});
+
+test("E1: only the next slot after the anchors can be filled", () => {
+  const found = find([
+    ...rows(["2026-01-01", "2026-02-01", "2026-03-01"], -9.99),
+    row("april", "2026-04-01", -35),
+    row("may", "2026-05-03", -60),
+    row("reference", "2026-05-20", -12, "Fictional Shop", "shop")
+  ]);
+  assert.deepEqual(found.map((e) => [e.cadence, e.count, e.cents, e.last, e.running]), [
+    ["monthly", 4, 999, "2026-04-01", false]
+  ]);
+});
+
+test("P5: a vetoed half-yearly candidate cannot make the full monthly timeline qualify", () => {
+  const anchors = rows(["2026-01-01", "2026-02-01", "2026-03-01", "2026-06-01"], -40);
+  const other = [
+    ...rows(["2026-04-01", "2026-10-01"], -100, "combined"),
+    row("purchase", "2026-07-17", -200)
+  ];
+  assert.deepEqual(find([...anchors, ...other]), []);
+  assert.deepEqual(find([...anchors.slice(0, 3), ...other]).map((e) => [e.count, e.last, e.running]), [
+    [3, "2026-03-01", false]
+  ]);
+});
+
 // The cases and expected cents below are ported from AresiumTests/FixedCostsTests.swift, through brief 217.
 test(
   "Swift rent raise and stepped raises retain one series and newest price",
@@ -280,7 +381,7 @@ test(
     assert.deepEqual(e[0].ids, ["membership2", "membership1", "membership0"]);
   });
 test(
-  "a third quarter cannot be inferred from one variable purchase and two close amounts",
+  "F1 (T883): a third quarter cannot be inferred from one variable purchase and two close amounts",
   () => {
     const amounts = [21.82, 41.71, 13.55, 29.98, 27.47, 6.67, 19.26, 26.35, 5.23];
     const purchases = amounts.map((amount, i) =>
@@ -288,7 +389,7 @@ test(
     assert.deepEqual(find(purchases), []);
   });
 test(
-  "a monthly series cannot be inferred from one larger purchase and two close amounts",
+  "F2 (PR 6): a monthly series cannot be inferred from one larger purchase and two close amounts",
   () => {
     // The PR 6 review's case: T883's mechanism at a monthly cadence.
     const purchases = [
@@ -572,10 +673,10 @@ test(
   });
 
 test(
-  "Swift insurance's two yearly payments suffice and one-offs outside its span do not block it",
+  "R4: two yearly insurance payments suffice and one-offs outside their span do not block them",
   () => {
     const insurance = rows(["2025-10-15", "2026-10-15"], -498.96);
-    assert.equal(find(insurance)[0].cents, 49896);
+    assert.deepEqual(find(insurance).map((e) => [e.cadence, e.count, e.cents]), [["yearly", 2, 49896]]);
     const outside = [row("before", "2025-01-03", -180), row("after", "2026-10-30", -230)];
     assert.equal(find([...insurance, ...outside]).length, 1);
     assert.equal(find([...insurance, ...outside, row("inside", "2026-01-03", -700)]).length, 0);

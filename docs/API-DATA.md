@@ -287,6 +287,25 @@ The first month is excluded when its earliest payment is after day 7. Each fixed
 app briefs 208/216/217, including steady days, price steps and extras carried by combined bookings.
 The newest bank payment is the reference for running status; `today` controls whether the UI says next or last.
 
+For monthly and quarterly series that carry part of a larger booking, three consecutive whole bookings
+in the same amount run must show the cadence on their own. A carried share can fill an empty in-phase
+slot within five days of the usual payment day. After the last anchor, only the next slot can be
+filled. The full timeline must pass the cadence check before and after any half-yearly or yearly
+candidate lends slots.
+
+The finder has these known limits.
+
+- Three similar standalone purchases on a cadence can look like a recurring charge. Amount matching
+  still has a €3 minimum tolerance.
+- Two similar purchases half a year or a year apart can look like a recurring charge. This also lets
+  a real insurance payment qualify after two bookings.
+- Two payments at one price followed by two at another can qualify as a price step.
+- A fee paid twice on its own and once in a combined booking waits for a third standalone payment.
+- A paused series that needs combined bookings to fill its gaps can be missed if no three consecutive
+  anchors show the cadence.
+- A half-yearly or yearly candidate that fails the clean-span check can still add to the count of an
+  established series. Its fills can extend running status by at most one period.
+
 Payment rows additionally carry `nameKey`, `fixedCostKey`, `ledgerSequence`, `bankName`, `merchant`.
 These are display identity metadata; they never change `id`, `externalId`, bank text, sorting or accounting.
 
