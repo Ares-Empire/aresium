@@ -171,3 +171,30 @@ test(
     assert.equal(d.total.expense, 100);
     assert.equal(rows.find((p) => p.covered)?.amount, 20);
   });
+
+test(
+  "a card descriptor and its plain shop share one name page and one own name",
+  () => {
+    const shopPayments: SourcePayment[] = [
+      { ...payments[0], id: "plain", externalId: "plain", date: "2026-01-05", amount: -4.99, counterparty: "FIKTIVA" },
+      { ...payments[0], id: "descriptor", externalId: "descriptor", date: "2026-02-03", amount: -9.99,
+        counterparty: "FIKTIVA* CLOUD SUB" },
+    ];
+    const built = buildDashboardSource({ transactions: shopPayments, today: "2026-03-03", categories: [
+      { name: "Food", side: "spend", excludeFromTotals: false, icon: "Tag", color: "#123456" }] });
+    let d = buildLedgerDashboard(built, shopPayments, emptyLedgerSettings());
+    assert.deepEqual(d.transactions.map((p) => p.nameKey), ["merchant:fiktiva", "merchant:fiktiva"]);
+    const group = d.nameGroups["merchant:fiktiva"];
+    assert.equal(group.moneyOut, 14.98);
+    assert.deepEqual(group.rows, ["descriptor", "plain"]);
+    assert.ok(group.names.includes("FIKTIVA") && group.names.includes("FIKTIVA* CLOUD SUB"));
+    // As for every shop identity, rows show the newest readable spelling and keep their own bank name.
+    assert.deepEqual(d.transactions.map((p) => [p.place, p.bankName]),
+      [["FIKTIVA* CLOUD SUB", "FIKTIVA"], ["FIKTIVA* CLOUD SUB", "FIKTIVA* CLOUD SUB"]]);
+    // Merchant keys stay as they are: the fixed-cost key of each payment is unchanged.
+    assert.deepEqual(d.transactions.map((p) => p.fixedCostKey).sort(), ["merchant:fiktiva", "merchant:fiktiva* cloud sub"]);
+    const settings = emptyLedgerSettings();
+    settings.names.fiktiva = "Fictional Cloud";
+    d = buildLedgerDashboard(built, shopPayments, settings);
+    assert.deepEqual(d.transactions.map((p) => p.place), ["Fictional Cloud", "Fictional Cloud"]);
+  });

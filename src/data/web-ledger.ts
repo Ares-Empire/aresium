@@ -1,12 +1,11 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../lib/db.js";
 import { dashboardSourceFromRows } from "./queries.js";
-import { buildLedgerDashboard, emptyLedgerSettings, type LedgerSettings } from "../engine/ledger-dashboard.js";
+import { buildLedgerDashboard, emptyLedgerSettings, ledgerShopIdentities, type LedgerSettings } from "../engine/ledger-dashboard.js";
 import { DEFAULT_CATEGORIES, categoryLook } from "../engine/categories.js";
 import { sortPayments } from "../engine/sorting/sort.js";
 import { selectionSummary } from "../engine/selection.js";
 import { merchantKey } from "../engine/sorting/merchant.js";
-import { shopIdentities } from "../engine/sorting/shop-identity.js";
 import { parseDay } from "../engine/dates.js";
 import { randomUUID, createHash } from "node:crypto";
 import { paybackChoices, planPaybacks, applyPlan, centAmount } from "../engine/payback-plan.js";
@@ -53,6 +52,31 @@ async function saveSettings(db: DB, settings: LedgerSettings) {
         data: json(settings)
       }
     });
+}
+// Cash entries count on the dashboard as payments named by their shop.
+const cashEntryPayment = (p: LedgerSettings["cashEntries"][number]) => ({
+  id: p.id,
+  counterparty: p.shop,
+  description: p.shop || "",
+  amount: p.direction === "in" ? p.total : -p.total,
+  currency: "EUR",
+  categorySource: "receipt"
+});
+/**
+ * Shop identities as the dashboard shows them: over every stored payment and cash entry, own names and learned
+ * keys (ledgerShopIdentities). Pass `transactions` when all of them are loaded already.
+ */
+async function webShopIdentities(
+  db: DB,
+  settings: LedgerSettings,
+  transactions?: readonly { counterparty: string | null; description: string }[]) {
+  const rows = transactions ?? await db.transaction.findMany({
+    select: {
+      counterparty: true,
+      description: true
+    }
+  });
+  return ledgerShopIdentities([...rows, ...settings.cashEntries.map(cashEntryPayment)], settings).identities;
 }
 export async function webDashboard(db?: DB, now = new Date()): Promise<Awaited<ReturnType<typeof buildWebDashboard>>> {
   return db
@@ -112,12 +136,7 @@ async function buildWebDashboard(db: DB, now: Date) {
         })),
       ...settings.cashEntries.map(
         (p, i) => ({
-          id: p.id,
-          counterparty: p.shop,
-          description: p.shop || "",
-          amount: p.direction === "in" ? p.total : -p.total,
-          currency: "EUR",
-          categorySource: "receipt",
+          ...cashEntryPayment(p),
           sequence: transactions.length + i
         }))
     ],
@@ -474,6 +493,8 @@ export async function renamePayments(body: Record<string, unknown>) {
         throw changed();
       if (!selected.some((p) => !p.receiptId && !p.coveredBy))
         throw new LedgerError(400, "Edit the shop on the cash entry.", "Ändere den Namen im Bargeldeintrag.");
+      // The shops as the page shows them, taken before any name changes below.
+      const identities = await webShopIdentities(db, settings);
       for (const p of selected.filter((p) => !p.receiptId && !p.coveredBy)) {
         if (body.scope === "shop") {
           if (!p.merchant) {
@@ -485,13 +506,10 @@ export async function renamePayments(body: Record<string, unknown>) {
           delete settings.paymentNames[p.id];
           // Store under the original engine merchant key, and remove aliases of the same identity.
           const merchant = p.fixedCostKey!.slice("merchant:".length);
-          const keys = Object.keys(settings.names);
-          const identities = shopIdentities([merchant, ...keys]);
-          keys.forEach(
-            (key, i) => {
-              if (identities[i + 1] === identities[0])
-                delete settings.names[key];
-            });
+          const shop = identities.get(merchant);
+          for (const key of Object.keys(settings.names))
+            if (shop && identities.get(key) === shop)
+              delete settings.names[key];
           if (name)
             settings.names[merchant] = name;
         } else {
@@ -663,17 +681,17 @@ export async function changePayments(body: Record<string, unknown>) {
               amount: Number(row.amount)
             }));
         const stored = Object.keys(settings.learned);
-        const identities = shopIdentities([...keys, ...stored]);
+        // `rows` holds every stored payment, so these are the shops the page shows.
+        const identities = await webShopIdentities(db, settings, rows);
         for (const [i, row] of chosen.entries()) {
           const merchant = keys[i];
           const side = Number(row.amount) > 0 ? "income" : "spend";
           if (!merchant)
             continue;
-          stored.forEach(
-            (key, j) => {
-              if (identities[keys.length + j] === identities[i])
-                settings.learned[key][side] = target.id;
-            });
+          const shop = identities.get(merchant);
+          for (const key of stored)
+            if (shop && identities.get(key) === shop)
+              settings.learned[key][side] = target.id;
           if (!Object.hasOwn(settings.learned, merchant))
             Object.defineProperty(
               settings.learned,
@@ -742,7 +760,9 @@ export async function applyRememberedForImports(newIDs: string[]) {
             amount: Number(p.amount)
           }));
       const learnedKeys = Object.keys(settings.learned);
-      const identities = shopIdentities([...keys, ...learnedKeys]);
+      // Over every stored payment (the new rows are stored already), so a new row gets its shop's learned choice
+      // as the page shows that shop.
+      const identities = await webShopIdentities(db, settings);
       const categories = await db.category.findMany({
         where: {
           removed: false
@@ -757,9 +777,10 @@ export async function applyRememberedForImports(newIDs: string[]) {
         if (row.categorySource === "manual" || row.category?.excludeFromTotals)
           continue;
         const side = Number(row.amount) > 0 ? "income" : "spend";
+        const shop = identities.get(keys[i]);
         const key = Object.hasOwn(settings.learned, keys[i])
           ? keys[i]
-          : learnedKeys.find((_key, j) => identities[keys.length + j] === identities[i]);
+          : shop ? learnedKeys.find((key) => identities.get(key) === shop) : undefined;
         const target = key ? settings.learned[key]?.[side] : undefined;
         if (target && known.has(target))
           await db.transaction.update(
