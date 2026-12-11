@@ -111,18 +111,18 @@ const PENDING = new Set(["PDNG", "INFO", "FUTR"]);
 const statusOf = (ntry: Node) => textOf(ntry.Sts?.Cd ?? ntry.Sts).trim().toUpperCase();
 
 // Opening and final closing booked balances of a statement.
-type Balance = { amount: string; currency: string | undefined };
-function balances(stmt: Node): { opening?: Balance; closing?: Balance; days: (string | null)[] } {
-  const out: { opening?: Balance; closing?: Balance; days: (string | null)[] } = { days: [] };
+type Balance = { amount: string | null; currency: string | undefined; day: string | null };
+function balances(stmt: Node): { opening?: Balance; closing?: Balance } {
+  const out: { opening?: Balance; closing?: Balance } = {};
   for (const bal of arr(stmt.Bal) as Node[]) {
     const code = textOf(bal?.Tp?.CdOrPrtry?.Cd).toUpperCase();
     if (code !== "OPBD" && code !== "PRCD" && code !== "CLBD") continue;
-    out.days.push(dayOf(bal.Dt?.Dt ?? bal.Dt?.DtTm));
-    const amount = signedAmount(bal);
-    if (!amount) continue;
-    const balance = { amount, currency: amountCurrency(bal) };
-    if ((code === "OPBD" || code === "PRCD") && out.opening === undefined) out.opening = balance;
+    const sign = bal.CdtDbtInd;
+    const balance = { amount: sign === "CRDT" || sign === "DBIT" ? signedAmount(bal) : null,
+      currency: amountCurrency(bal),
+      day: dayOf(bal.Dt?.Dt ?? bal.Dt?.DtTm) };
     if (code === "CLBD") out.closing = balance;
+    else out.opening ??= balance;
   }
   return out;
 }
@@ -153,10 +153,12 @@ export function readCamt(xml: string): BankFile {
   const oneAccount = accountIds.size === 1 && (!accountIds.has("") || statements.length === 1);
 
   for (const stmt of statements) {
-    const { opening, closing, days: balanceDays } = balances(stmt);
+    const { opening, closing } = balances(stmt);
     const from = dayOf(stmt.FrToDt?.FrDtTm ?? stmt.FrToDt?.FrDt);
     const to = dayOf(stmt.FrToDt?.ToDtTm ?? stmt.FrToDt?.ToDt);
-    const days = from && to ? [from, to] : [...balanceDays, from, to];
+    const firstDay = from && to ? from : opening?.day ?? null;
+    const lastDay = from && to ? to : closing?.day ?? null;
+    const bookingDays: (string | null)[] = [];
     const statementCurrency = currencyCode(textOf(stmt.Acct?.Ccy)) ?? currency;
     let skippedBooked = false;
     const start = transactions.length;
@@ -165,7 +167,7 @@ export function readCamt(xml: string): BankFile {
       const amount = signedAmount(ntry);
       const valueDay = dayOf(ntry.ValDt?.Dt ?? ntry.ValDt?.DtTm);
       const bookingDay = dayOf(ntry.BookgDt?.Dt ?? ntry.BookgDt?.DtTm) ?? valueDay;
-      days.push(bookingDay);
+      bookingDays.push(bookingDay);
       if (!amount || !bookingDay) { skipped++; skippedBookedCount++; skippedBooked = true; continue; }
       const bookingDate = midnight(bookingDay);
       const out = amount.startsWith("-");
@@ -199,17 +201,22 @@ export function readCamt(xml: string): BankFile {
         candidates.push({ id: ref && ref !== "NOTPROVIDED" ? ref : hashId(fields), fields });
       }
     }
+    if ((opening && (!opening.amount || !opening.currency)) || (closing && (!closing.amount || !closing.currency))) {
+      statementProblems.push(statementProblem("mismatch", bookingDays, firstDay, lastDay));
+      continue;
+    }
     if (skippedBooked) {
-      statementProblems.push(statementProblem("skippedBooked", days));
+      statementProblems.push(statementProblem("skippedBooked", bookingDays, firstDay, lastDay));
       continue;
     }
     // A missing or differently denominated balance gives no comparable total.
-    if (opening?.currency !== statementCurrency || closing?.currency !== statementCurrency) continue;
+    if (!opening?.amount || !closing?.amount
+        || opening.currency !== statementCurrency || closing.currency !== statementCurrency) continue;
     const own = transactions.slice(start);
     let running = opening.amount;
     const after = own.map((t) => (running = addAmounts(running, t.amount)));
     if (!sameAmount(running, closing.amount)) {
-      statementProblems.push(statementProblem("mismatch", days));
+      statementProblems.push(statementProblem("mismatch", bookingDays, firstDay, lastDay));
       continue;
     }
     // Only a single-account statement in booking order can certify per-booking balances.

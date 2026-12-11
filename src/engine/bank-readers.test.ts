@@ -222,14 +222,35 @@ test("CAMT from other banks: the bank reference or a hash, never the payer's End
 });
 test("CAMT gives no balances with a missing or mismatched closing", async () => {
   const text = (await fixture("camt053-v08.xml")).toString("utf8");
-  const closing = '<Amt Ccy="EUR">2257.20</Amt>';
-  for (const replacement of ["", '<Amt Ccy="EUR">2257.21</Amt>']) {
-    const { transactions, statementProblems } = engine.readBankText(text.replace(closing, replacement));
-    assert.deepEqual(statementProblems, replacement ? [
-      { reason: "mismatch", firstDay: "2026-02-02", lastDay: "2026-02-06" },
-    ] : undefined);
+  const closing = /<Bal><Tp><CdOrPrtry><Cd>CLBD<\/Cd>[\s\S]*?<\/Bal>/;
+  for (const [variant, problems] of [
+    [text.replace(closing, ""), undefined],
+    [text.replace("2257.20", "2257.21"), [{ reason: "mismatch", firstDay: "2026-02-02", lastDay: "2026-02-06" }]],
+    [text.replace("2257.20", "2257.21").replace("<Dt><Dt>2026-02-02</Dt></Dt>", ""), [{ reason: "mismatch" }]],
+    [text.replace("500.00", "unreadable"), [{ reason: "mismatch", firstDay: "2026-02-02", lastDay: "2026-02-06" }]],
+    [text.replace("2257.20", "unreadable"), [{ reason: "mismatch", firstDay: "2026-02-02", lastDay: "2026-02-06" }]],
+    [text.replace("<CdtDbtInd>CRDT</CdtDbtInd>", ""), [{ reason: "mismatch", firstDay: "2026-02-02", lastDay: "2026-02-06" }]],
+  ] as const) {
+    const { transactions, statementProblems } = engine.readBankText(variant);
+    assert.deepEqual(statementProblems, problems);
     assert.equal(transactions.length, 4);
     assert.ok(transactions.every((t) => t.balance === undefined && t.balanceChecked === undefined));
+  }
+});
+test("CAMT needs a declared period to bound an undated skipped booking", async () => {
+  const text = (await fixture("camt053-v08.xml")).toString("utf8").replace(/<Bal>.*?<\/Bal>/g, "");
+  const readable = text.replace(/<Ntry>[\s\S]*?<\/Ntry>/g, (entry, offset: number) =>
+    offset === text.indexOf("<Ntry>") ? entry : "");
+  for (const [date, problems] of [
+    ["", [{ reason: "skippedBooked" }]],
+    ["<BookgDt><Dt>2026-02-08</Dt></BookgDt>", [
+      { reason: "skippedBooked", firstDay: "2026-02-03", lastDay: "2026-02-08" },
+    ]],
+  ] as const) {
+    const file = engine.readBankText(readable.replace("</Stmt>", `<Ntry>${date}</Ntry></Stmt>`));
+    assert.equal(file.transactions.length, 1);
+    assert.equal(file.skippedBookedCount, 1);
+    assert.deepEqual(file.statementProblems, problems);
   }
 });
 test("CAMT certifies a complete booked statement even when it skips a pending entry", async () => {
@@ -314,6 +335,39 @@ test("MT940 gives no balances with a missing or mismatched closing", async () =>
   assert.deepEqual(mismatch.statementProblems, [
     { reason: "mismatch", firstDay: "2026-01-02", lastDay: "2026-01-07" },
   ]);
+});
+test("MT940 checks each page and can bound an undated booking with interim balance dates", async () => {
+  const text = (await fixture("mt940.sta")).toString("utf8");
+  const pages = text.replace(":62F:C260102", ":62M:C260102")
+    .replace(":28C:00002/001", ":28C:00001/002").replace(":60F:C260102", ":60M:C260102");
+  const clean = engine.readBankText(pages);
+  assert.equal(clean.statementProblems, undefined);
+  assert.ok(clean.transactions.slice(0, 2).every(t => t.balanceChecked === undefined));
+  assert.ok(clean.transactions.slice(2).every(t => t.balanceChecked === true));
+  const interim = pages.replace(":60F:C251230", ":60M:C251230");
+  const unreadable = engine.readBankText(interim.replace(":62M:", ":61:FICTIONAL-UNREADABLE\n:62M:"));
+  assert.equal(unreadable.skippedBookedCount, 1);
+  assert.deepEqual(unreadable.statementProblems, [
+    { reason: "skippedBooked", firstDay: "2025-12-30", lastDay: "2026-01-02" },
+  ]);
+  const mismatch = engine.readBankText(pages.replace(":62M:C260102EUR1430,01", ":62M:C260102EUR1430,02"));
+  assert.deepEqual(mismatch.statementProblems, [
+    { reason: "mismatch", firstDay: "2025-12-30", lastDay: "2026-01-02" },
+  ]);
+  assert.ok(mismatch.transactions.slice(2).every(t => t.balanceChecked === true));
+
+  for (const amount of ["250,00", "1430,01"]) {
+    const broken = engine.readBankText(interim.replace(amount, "unreadable"));
+    assert.deepEqual(broken.statementProblems, [
+      { reason: "mismatch", firstDay: "2025-12-30", lastDay: "2026-01-02" },
+    ]);
+    assert.ok(broken.transactions.slice(0, 2).every(t => t.balanceChecked === undefined));
+  }
+  const withoutPeriod = engine.readBankText(pages.replace(/^:60F:.*$/m, "").replace(":62M:",
+    ":61:2512319999DR1,00NDDTNONREF\n:62M:"));
+  assert.deepEqual(withoutPeriod.statementProblems, [{ reason: "skippedBooked" }]);
+  const unboundedMismatch = engine.readBankText(pages.replace(":62M:C260102EUR1430,01", ":62M:C260230EUR1430,02"));
+  assert.deepEqual(unboundedMismatch.statementProblems, [{ reason: "mismatch" }]);
 });
 test("MT940 requires every booked entry and a final closing in the statement currency", async () => {
   const text = (await fixture("mt940.sta")).toString("utf8");

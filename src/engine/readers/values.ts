@@ -129,7 +129,11 @@ export function sepaPaymentText(text: string): string {
   return cleanText(text.slice(start, end));
 }
 
-export function statementProblem(reason: StatementProblem["reason"], days: readonly (string | null)[]): StatementProblem {
+export function statementProblem(reason: StatementProblem["reason"], bookingDays: readonly (string | null)[],
+                                 openingDay: string | null, closingDay: string | null): StatementProblem {
+  const declared = openingDay !== null && closingDay !== null;
+  if (!declared && (reason === "mismatch" || bookingDays.includes(null))) return { reason };
+  const days = declared ? [openingDay, closingDay, ...bookingDays] : bookingDays;
   let firstDay: string | undefined, lastDay: string | undefined;
   for (const day of days) {
     if (!day) continue;
