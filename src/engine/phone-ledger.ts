@@ -10,7 +10,7 @@ export type PhoneAccount = { id: string; typedBalance?: TypedBalance | null };
 export type BalanceObservation = { accountId: string; paymentId: string; day: string; cents: number };
 export type BalanceBreak = {
   accountId: string; firstDay: string; lastDay: string;
-  reason: "leftOutBooking" | "deletedBooking" | "leftOutBalance";
+  reason: "leftOutBooking" | "deletedBooking" | "leftOutBalance" | "unreliableStatement";
 };
 
 export type PhoneLedger = {

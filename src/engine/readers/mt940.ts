@@ -12,8 +12,8 @@
 import { currencyCode } from "../../import/util.js";
 import { bookingIds } from "./ids.js";
 import { accountName, BankFileError, findIban } from "./table.js";
-import { addAmounts, cleanText, negate, normalizeIban, parseAmountStrict, sameAmount, sepaPaymentText } from "./values.js";
-import type { BankAccount, BankFile, BankTxn } from "./types.js";
+import { addAmounts, cleanText, negate, normalizeIban, parseAmountStrict, parseDate, sameAmount, sepaPaymentText, statementProblem } from "./values.js";
+import type { BankAccount, BankFile, BankTxn, StatementProblem } from "./types.js";
 
 type Field = { tag: string; value: string };
 
@@ -31,9 +31,7 @@ function fields(text: string): Field[] {
 
 // YYMMDD → YYYY-MM-DD (years 2000–2099, as German MT940 files are recent).
 function date6(value: string): string | null {
-  const m = /^(\d{2})(\d{2})(\d{2})$/.exec(value);
-  if (!m || +m[2] < 1 || +m[2] > 12 || +m[3] < 1 || +m[3] > 31) return null;
-  return `20${m[1]}-${m[2]}-${m[3]}`;
+  return /^\d{6}$/.test(value) ? parseDate(`20${value}`, "YYYYMMDD") : null;
 }
 
 // "12,34" or "12," → canonical amount.
@@ -51,13 +49,13 @@ function balanceOf(value: string): Balance | null {
 // :61: value date, optional entry date (MMDD), C/D/RC/RD, optional funds code, amount, type, references.
 const LINE_61 = /^(\d{6})(\d{4})?(RC|RD|C|D)([A-Z])?(\d+,\d*)([NFS][A-Z0-9]{3})(.*)$/;
 
-function bookingDate(valueDate: string, entry: string | undefined): string {
+function bookingDay(valueDate: string, entry: string | undefined): string | null {
   if (!entry) return valueDate;
   let year = +valueDate.slice(0, 4);
   const valueMonth = +valueDate.slice(5, 7), month = +entry.slice(0, 2);
   if (month - valueMonth > 6) year--; // booked in December, value date in January
   if (valueMonth - month > 6) year++; // booked in January, value date in December
-  return `${year}-${entry.slice(0, 2)}-${entry.slice(2, 4)}`;
+  return parseDate(`${year}-${entry.slice(0, 2)}-${entry.slice(2, 4)}`, "YYYY-MM-DD");
 }
 
 // Joins text subfields: a full 27-character subfield was cut mid-text, so the next one follows directly.
@@ -96,43 +94,61 @@ export function readMt940(text: string): BankFile {
   if (!list.some((f) => f.tag === "61") && !list.some((f) => f.tag === "20")) {
     throw new BankFileError("mt940", "This file is not an MT940 statement.");
   }
-  type Pending = Omit<BankTxn, "externalId"> & { idFields: string; statement: number };
+  type Pending = Omit<BankTxn, "externalId"> & { idFields: string };
   const transactions: Pending[] = [];
   let iban: string | undefined, accountNumber = "", currency = "EUR", skipped = 0;
-  let statement = -1, intraday = false;
+  let statement = -1;
   const openings = new Map<number, Balance>(), closings = new Map<number, Balance>();
-  const accountIds = new Set<string>(), unreadableStatements = new Set<number>();
+  const accountIds = new Set<string>(), unreadableStatements = new Map<number, number>();
+  const bookings = new Map<number, Pending[]>();
+  const dates = new Map<number, (string | null)[]>();
   const fundsCodes = new Map<number, Set<string>>();
   const intradayStatements = new Set<number>();
+  // Classify the whole statement even if the intraday tag follows a :61: line.
+  for (const { tag } of list) {
+    if (tag === "20") statement++;
+    if (tag === "34F" || tag === "13D" || tag === "13") intradayStatements.add(statement);
+  }
+  statement = -1;
   let last: Pending | null = null;
 
+  function noteDay(day: string | null) {
+    const days = dates.get(statement) ?? [];
+    days.push(day);
+    dates.set(statement, days);
+  }
+
   for (const field of list) {
-    if (field.tag === "20") { statement++; intraday = false; last = null; continue; }
+    if (field.tag === "20") { statement++; last = null; continue; }
     if (field.tag === "end") { last = null; continue; }
     if (field.tag === "25") {
       const value = field.value.trim();
       accountIds.add(value.replace(/\s/g, "").toUpperCase());
       iban ??= findIban(value);
       accountNumber ||= value.split("/").pop()!.replace(/[^0-9]/g, "");
-    } else if (field.tag === "34F" || field.tag === "13D" || field.tag === "13") {
-      intraday = true;
-      intradayStatements.add(statement);
     } else if (field.tag === "60F" || field.tag === "60M") {
+      if (field.tag === "60F") noteDay(date6(field.value.trim().slice(1, 7)));
       const bal = balanceOf(field.value);
       if (bal) { openings.set(statement, bal); currency = bal.currency; }
     } else if (field.tag === "62F" || field.tag === "62M") {
+      if (field.tag === "62F") noteDay(date6(field.value.trim().slice(1, 7)));
       const bal = field.tag === "62F" ? balanceOf(field.value) : null;
       if (bal) closings.set(statement, bal);
       last = null;
     } else if (field.tag === "61") {
       last = null;
       const [first] = field.value.split("\n");
-      const m = LINE_61.exec(first.trim());
-      const valueDate = m ? date6(m[1]) : null;
+      if (intradayStatements.has(statement)) { skipped++; continue; }
+      const line = first.trim();
+      const m = LINE_61.exec(line);
+      const dateFields = /^(\d{6})(\d{4})?/.exec(line);
+      const valueDate = dateFields ? date6(dateFields[1]) : null;
+      const day = valueDate ? bookingDay(valueDate, dateFields?.[2]) : null;
+      noteDay(day ?? valueDate);
       const amount = m ? amountOf(m[5]) : null;
-      if (!m || !valueDate || !amount || intraday) {
+      if (!m || !valueDate || !day || !amount) {
         skipped++;
-        if (!intraday) unreadableStatements.add(statement);
+        unreadableStatements.set(statement, (unreadableStatements.get(statement) ?? 0) + 1);
         continue;
       }
       if (m[4]) {
@@ -142,7 +158,7 @@ export function readMt940(text: string): BankFile {
       }
       const debit = m[3] === "D" || m[3] === "RC"; // RC: a credit reversed
       last = {
-        bookingDate: `${bookingDate(valueDate, m[2])}T00:00:00.000Z`,
+        bookingDate: `${day}T00:00:00.000Z`,
         valueDate: `${valueDate}T00:00:00.000Z`,
         amount: debit ? negate(amount) : amount,
         currency,
@@ -150,9 +166,11 @@ export function readMt940(text: string): BankFile {
         counterparty: null,
         raw: { ":61:": field.value, ":86:": "" },
         idFields: field.value.trim(),
-        statement,
       };
       transactions.push(last);
+      const own = bookings.get(statement) ?? [];
+      own.push(last);
+      bookings.set(statement, own);
     } else if (field.tag === "86" && last) {
       const d = details86(field.value);
       last.description = d.text || d.kind || d.name || "(no description)";
@@ -164,18 +182,33 @@ export function readMt940(text: string): BankFile {
     }
   }
 
-  // Balances certify only a complete, single-account statement with a final closing in the same currency.
-  for (const [index, opening] of openings) {
-    const closing = closings.get(index);
-    if (accountIds.size > 1 || closing?.currency !== currency || opening.currency !== currency
-        || intradayStatements.has(index) || unreadableStatements.has(index)) continue;
+  const statementProblems: StatementProblem[] = [];
+  let skippedBookedCount = 0;
+  for (let index = -1; index <= statement; index++) {
+    if (intradayStatements.has(index)) continue;
+    const opening = openings.get(index), closing = closings.get(index);
+    const own = bookings.get(index) ?? [];
+    const statementCurrency = opening?.currency ?? closing?.currency ?? own[0]?.currency;
+    const unreadable = unreadableStatements.get(index) ?? 0;
     const codes = fundsCodes.get(index);
-    if (codes && (codes.size !== 1 || !codes.has(currency.slice(-1)))) continue;
-    const own = transactions.filter((t) => t.statement === index);
-    if (!own.every((t, i) => t.currency === currency && (i === 0 || own[i - 1].bookingDate <= t.bookingDate))) continue;
+    const otherCurrency = codes && (codes.size !== 1 || !codes.has(statementCurrency?.slice(-1) ?? ""));
+    if (unreadable || otherCurrency || own.some((t) => t.currency !== statementCurrency)) {
+      skippedBookedCount += unreadable;
+      statementProblems.push(statementProblem("skippedBooked", dates.get(index) ?? []));
+      continue;
+    }
+    // A missing or differently denominated balance gives no comparable total.
+    if (!opening || !closing || closing.currency !== opening.currency) continue;
     let running = opening.amount;
     const after = own.map((t) => (running = addAmounts(running, t.amount)));
-    if (sameAmount(running, closing.amount)) own.forEach((t, i) => {
+    if (!sameAmount(running, closing.amount)) {
+      statementProblems.push(statementProblem("mismatch", dates.get(index) ?? []));
+      continue;
+    }
+    // Only a single-account statement in booking order can certify per-booking balances.
+    if (accountIds.size > 1 || opening.currency !== currency
+        || !own.every((t, i) => i === 0 || own[i - 1].bookingDate <= t.bookingDate)) continue;
+    own.forEach((t, i) => {
       t.balance = after[i];
       t.balanceChecked = true;
     });
@@ -187,7 +220,9 @@ export function readMt940(text: string): BankFile {
   return {
     format: "mt940",
     account,
-    transactions: transactions.map(({ idFields: _, statement: __, ...t }, i) => ({ externalId: ids[i], ...t })),
+    transactions: transactions.map(({ idFields: _, ...t }, i) => ({ externalId: ids[i], ...t })),
     skipped,
+    ...(skippedBookedCount ? { skippedBookedCount } : {}),
+    ...(statementProblems.length ? { statementProblems } : {}),
   };
 }
