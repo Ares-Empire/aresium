@@ -131,6 +131,21 @@ test("an earlier typed anchor can advance through the first included booking wit
   assert.equal(blocked.accounts!.latest.rows[0].changeCents, -201);
 });
 
+// design row 23
+test("an open-start break blocks an earlier typed anchor and clips the timeline to the first booking", () => {
+  const firstDay = "2026-09-20", lastDay = "2026-09-30", today = "2026-10-02";
+  const transactions = [p("first", firstDay, -10)];
+  const phoneLedger = {
+    accounts: [{ id: "bank", typedBalance: { day: "2026-08-31", cents: 10000, currency: "EUR" as const } }],
+    importSpans: [], transferContext: [], excludedPaymentIds: [],
+    balanceBreaks: [{ accountId: "bank", firstDay: "1900-01-01", lastDay, reason: "unreliableStatement" as const }],
+  };
+  assert.deepEqual(accountsTimeline(transactions, phoneLedger, [], today).evidenceDays, [firstDay, lastDay]);
+  const source = buildDashboardSource({ today, categories, transactions, phoneLedger });
+  assert.equal(source.balanceByDay[firstDay], null);
+  assert.equal(source.accounts!.latest.totalCents, null);
+});
+
 test("a typed end-of-day balance on a gap's last day anchors only that day and later days", () => {
   const input: DashboardSourceInput = {
     today: "2026-03-05", categories,

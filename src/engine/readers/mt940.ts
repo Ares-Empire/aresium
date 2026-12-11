@@ -40,6 +40,7 @@ const amountOf = (value: string) => parseAmountStrict(value.endsWith(",") ? `${v
 // :60F: / :60M: / :62F: / :62M: "C240101EUR1234,56" → signed amount.
 type Balance = { amount: string; currency: string };
 type BalanceField = { balance: Balance | null; day: string | null; intermediate: boolean };
+type StatementChain = { start: string | null; end: string | null; days: (string | null)[] };
 function balanceOf(value: string): Balance | null {
   const m = /^([CD])(\d{6})([A-Za-z]{3})([\d,]+)$/.exec(value);
   const amount = m ? amountOf(m[4]) : null;
@@ -101,6 +102,7 @@ export function readMt940(text: string): BankFile {
   let statement = -1;
   const openings = new Map<number, BalanceField>(), closings = new Map<number, BalanceField>();
   const accountIds = new Set<string>(), unreadableStatements = new Map<number, number>();
+  const pageAccounts = new Map<number, string>();
   const bookings = new Map<number, Pending[]>();
   const dates = new Map<number, (string | null)[]>();
   const fundsCodes = new Map<number, Set<string>>();
@@ -124,7 +126,9 @@ export function readMt940(text: string): BankFile {
     if (field.tag === "end") { last = null; continue; }
     if (field.tag === "25") {
       const value = field.value.trim();
-      accountIds.add(value.replace(/\s/g, "").toUpperCase());
+      const accountID = value.replace(/\s/g, "").toUpperCase();
+      accountIds.add(accountID);
+      pageAccounts.set(statement, accountID);
       iban ??= findIban(value);
       accountNumber ||= value.split("/").pop()!.replace(/[^0-9]/g, "");
     } else if (field.tag === "60F" || field.tag === "60M" || field.tag === "62F" || field.tag === "62M") {
@@ -185,6 +189,28 @@ export function readMt940(text: string): BankFile {
     }
   }
 
+  // Every page points to its chain, including pages that contain no bookings.
+  const chains = new Map<number, StatementChain>();
+  let previous: { accountID?: string; closing?: BalanceField; chain: StatementChain } | undefined;
+  for (let index = -1; index <= statement; index++) {
+    if (intradayStatements.has(index)) continue;
+    const opening = openings.get(index), closing = closings.get(index);
+    const priorClosing = previous?.closing;
+    const accountID = pageAccounts.get(index);
+    const joins = previous && accountID && previous.accountID === accountID
+      && priorClosing?.intermediate && priorClosing.balance
+      && opening?.intermediate && opening.balance
+      && priorClosing.balance.currency === opening.balance.currency
+      && sameAmount(priorClosing.balance.amount, opening.balance.amount);
+    const chain: StatementChain = (joins ? previous?.chain : undefined) ?? {
+      start: opening?.intermediate ? null : opening?.day ?? null, end: null, days: [],
+    };
+    chain.end = closing?.intermediate ? null : closing?.day ?? null;
+    for (const day of dates.get(index) ?? []) chain.days.push(day);
+    chains.set(index, chain);
+    previous = { accountID, closing, chain };
+  }
+
   const statementProblems: StatementProblem[] = [];
   let skippedBookedCount = 0;
   for (let index = -1; index <= statement; index++) {
@@ -192,19 +218,18 @@ export function readMt940(text: string): BankFile {
     const openingField = openings.get(index), closingField = closings.get(index);
     const opening = openingField?.balance, closing = closingField?.balance;
     const own = bookings.get(index) ?? [];
-    const bookingDays = dates.get(index) ?? [];
-    const firstDay = openingField?.day ?? null, lastDay = closingField?.day ?? null;
+    const { start, end, days } = chains.get(index)!;
     const statementCurrency = opening?.currency ?? closing?.currency ?? own[0]?.currency;
     const unreadable = unreadableStatements.get(index) ?? 0;
     skippedBookedCount += unreadable;
     if (opening === null || closing === null) {
-      statementProblems.push(statementProblem("mismatch", bookingDays, firstDay, lastDay));
+      statementProblems.push(statementProblem("mismatch", days, start, end));
       continue;
     }
     const codes = fundsCodes.get(index);
     const otherCurrency = codes && (codes.size !== 1 || !codes.has(statementCurrency?.slice(-1) ?? ""));
     if (unreadable || otherCurrency || own.some((t) => t.currency !== statementCurrency)) {
-      statementProblems.push(statementProblem("skippedBooked", bookingDays, firstDay, lastDay));
+      statementProblems.push(statementProblem("skippedBooked", days, start, end));
       continue;
     }
     // A missing or differently denominated balance gives no comparable total.
@@ -212,7 +237,7 @@ export function readMt940(text: string): BankFile {
     let running = opening.amount;
     const after = own.map((t) => (running = addAmounts(running, t.amount)));
     if (!sameAmount(running, closing.amount)) {
-      statementProblems.push(statementProblem("mismatch", bookingDays, firstDay, lastDay));
+      statementProblems.push(statementProblem("mismatch", days, start, end));
       continue;
     }
     // Only a final closing in a single-account file in booking order certifies per-booking balances.

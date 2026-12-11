@@ -111,7 +111,7 @@ const PENDING = new Set(["PDNG", "INFO", "FUTR"]);
 const statusOf = (ntry: Node) => textOf(ntry.Sts?.Cd ?? ntry.Sts).trim().toUpperCase();
 
 // Opening and final closing booked balances of a statement.
-type Balance = { amount: string | null; currency: string | undefined; day: string | null };
+type Balance = { amount: string | null; currency: string | undefined; day: string | null; intermediate: boolean };
 function balances(stmt: Node): { opening?: Balance; closing?: Balance } {
   const out: { opening?: Balance; closing?: Balance } = {};
   for (const bal of arr(stmt.Bal) as Node[]) {
@@ -120,7 +120,8 @@ function balances(stmt: Node): { opening?: Balance; closing?: Balance } {
     const sign = bal.CdtDbtInd;
     const balance = { amount: sign === "CRDT" || sign === "DBIT" ? signedAmount(bal) : null,
       currency: amountCurrency(bal),
-      day: dayOf(bal.Dt?.Dt ?? bal.Dt?.DtTm) };
+      day: dayOf(bal.Dt?.Dt ?? bal.Dt?.DtTm),
+      intermediate: textOf(bal.Tp?.SubTp?.Cd).toUpperCase() === "INTM" };
     if (code === "CLBD") out.closing = balance;
     else out.opening ??= balance;
   }
@@ -156,8 +157,10 @@ export function readCamt(xml: string): BankFile {
     const { opening, closing } = balances(stmt);
     const from = dayOf(stmt.FrToDt?.FrDtTm ?? stmt.FrToDt?.FrDt);
     const to = dayOf(stmt.FrToDt?.ToDtTm ?? stmt.FrToDt?.ToDt);
-    const firstDay = from && to ? from : opening?.day ?? null;
-    const lastDay = from && to ? to : closing?.day ?? null;
+    const openingDay = opening?.intermediate ? null : opening?.day ?? null;
+    const closingDay = closing?.intermediate ? null : closing?.day ?? null;
+    const firstDay = from && openingDay ? (from < openingDay ? from : openingDay) : from ?? openingDay;
+    const lastDay = to && closingDay ? (to > closingDay ? to : closingDay) : to ?? closingDay;
     const bookingDays: (string | null)[] = [];
     const statementCurrency = currencyCode(textOf(stmt.Acct?.Ccy)) ?? currency;
     let skippedBooked = false;

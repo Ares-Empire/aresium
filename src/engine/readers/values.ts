@@ -130,15 +130,17 @@ export function sepaPaymentText(text: string): string {
 }
 
 export function statementProblem(reason: StatementProblem["reason"], bookingDays: readonly (string | null)[],
-                                 openingDay: string | null, closingDay: string | null): StatementProblem {
-  const declared = openingDay !== null && closingDay !== null;
-  if (!declared && (reason === "mismatch" || bookingDays.includes(null))) return { reason };
-  const days = declared ? [openingDay, closingDay, ...bookingDays] : bookingDays;
-  let firstDay: string | undefined, lastDay: string | undefined;
-  for (const day of days) {
+                                 start: string | null, end: string | null): StatementProblem {
+  const allDated = reason === "skippedBooked" && !bookingDays.includes(null);
+  let firstDay = start, lastDay = end;
+  for (const day of bookingDays) {
     if (!day) continue;
-    if (firstDay === undefined || day < firstDay) firstDay = day;
-    if (lastDay === undefined || day > lastDay) lastDay = day;
+    if (firstDay === null || day < firstDay) firstDay = day;
+    if (lastDay === null || day > lastDay) lastDay = day;
   }
-  return firstDay === undefined ? { reason } : { reason, firstDay, lastDay };
+  return {
+    reason,
+    ...((start !== null || allDated) && firstDay !== null ? { firstDay } : {}),
+    ...((end !== null || allDated) && lastDay !== null ? { lastDay } : {}),
+  };
 }

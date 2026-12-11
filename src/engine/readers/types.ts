@@ -84,6 +84,7 @@ export type BankAccount = { iban?: string; name?: string; currency?: string };
 
 export type StatementProblem = {
   reason: "skippedBooked" | "mismatch";
+  // Each absent day leaves that end of the range open.
   firstDay?: string;
   lastDay?: string;
 };
