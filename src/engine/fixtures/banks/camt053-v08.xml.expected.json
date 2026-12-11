@@ -62,7 +62,8 @@
         },
         "AddtlNtryInf": "GUTSCHR. UEBERWEISUNG"
       },
-      "balance": "2300.00"
+      "balance": "2300.00",
+      "balanceChecked": true
     },
     {
       "externalId": "317ef5116047e805fc54caee",
@@ -103,7 +104,8 @@
         },
         "AddtlNtryInf": "KARTENZAHLUNG"
       },
-      "balance": "2296.80"
+      "balance": "2296.80",
+      "balanceChecked": true
     },
     {
       "externalId": "a3b13e8e469b61e1cd9ff7bd",
@@ -144,7 +146,8 @@
         },
         "AddtlNtryInf": "KARTENZAHLUNG"
       },
-      "balance": "2293.60"
+      "balance": "2293.60",
+      "balanceChecked": true
     },
     {
       "externalId": "FICT-SPK-0004",
@@ -198,7 +201,8 @@
           }
         }
       },
-      "balance": "2257.20"
+      "balance": "2257.20",
+      "balanceChecked": true
     }
   ],
   "skipped": 0,

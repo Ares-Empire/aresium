@@ -10,7 +10,7 @@
     "method": "original",
     "fixture": "camt053-v08.xml",
     "reference": "camt053-v08.xml.expected.json",
-    "sha256": "1d06339d29e7c0f24e3aa06d585e6e58957ef90516ce1c0eb2e7254d182aced8"
+    "sha256": "286128e9d53ef27ea25cb169b577e06c6ff899b4e1421534464169caabac1f7a"
   },
   "expected": {
     "outcome": "read",

@@ -76,6 +76,8 @@ function signedAmount(node: Node): string | null {
   return node.CdtDbtInd === "DBIT" ? negate(amount) : amount;
 }
 
+const amountCurrency = (node: Node) => currencyCode(node.Amt?.["@_Ccy"]);
+
 // The id the server's VR CAMT reader gives this entry (src/import/camt.ts, kept byte for byte).
 function vrCamtId(ntry: Node): IdCandidate {
   const isDebit = ntry.CdtDbtInd === "DBIT";
@@ -104,15 +106,17 @@ function isVrBank(iban: string, bic: string): boolean {
 const PENDING = new Set(["PDNG", "INFO", "FUTR"]);
 const statusOf = (ntry: Node) => textOf(ntry.Sts?.Cd ?? ntry.Sts).trim().toUpperCase();
 
-// Opening and closing booked balance of a statement, as signed amounts.
-function balances(stmt: Node): { opening?: string; closing?: string } {
-  const out: { opening?: string; closing?: string } = {};
+// Opening and final closing booked balances of a statement.
+type Balance = { amount: string; currency: string | undefined };
+function balances(stmt: Node): { opening?: Balance; closing?: Balance } {
+  const out: { opening?: Balance; closing?: Balance } = {};
   for (const bal of arr(stmt.Bal) as Node[]) {
     const code = textOf(bal?.Tp?.CdOrPrtry?.Cd).toUpperCase();
     const amount = signedAmount(bal);
     if (!amount) continue;
-    if ((code === "OPBD" || code === "PRCD") && out.opening === undefined) out.opening = amount;
-    if (code === "CLBD") out.closing = amount;
+    const balance = { amount, currency: amountCurrency(bal) };
+    if ((code === "OPBD" || code === "PRCD") && out.opening === undefined) out.opening = balance;
+    if (code === "CLBD") out.closing = balance;
   }
   return out;
 }
@@ -128,21 +132,28 @@ export function readCamt(xml: string): BankFile {
   const transactions: Omit<BankTxn, "externalId">[] = [];
   const candidates: IdCandidate[] = [];
   let iban = "", bic = "", bankName = "", currency = "EUR", skipped = 0;
+  const accountIds = new Set<string>();
   for (const stmt of statements) {
-    iban ||= ibanOf(stmt.Acct);
+    const statementIban = ibanOf(stmt.Acct);
+    iban ||= statementIban;
+    accountIds.add(statementIban.toUpperCase() || textOf(stmt.Acct?.Id?.Othr?.Id).trim());
     bic ||= textOf(stmt.Acct?.Svcr?.FinInstnId?.BIC ?? stmt.Acct?.Svcr?.FinInstnId?.BICFI);
     bankName ||= cleanText(textOf(stmt.Acct?.Svcr?.FinInstnId?.Nm));
     currency = currencyCode(textOf(stmt.Acct?.Ccy)) ?? currency;
   }
   const vr = isVrBank(iban, bic);
+  const oneAccount = accountIds.size === 1 && (!accountIds.has("") || statements.length === 1);
 
   for (const stmt of statements) {
     const { opening, closing } = balances(stmt);
+    const statementCurrency = currencyCode(textOf(stmt.Acct?.Ccy)) ?? currency;
+    let clean = oneAccount && statementCurrency === currency;
     const start = transactions.length;
     for (const ntry of arr(stmt.Ntry) as Node[]) {
+      if (PENDING.has(statusOf(ntry))) { skipped++; continue; }
       const amount = signedAmount(ntry);
       const bookingDate = dateOnly(ntry.BookgDt?.Dt ?? ntry.BookgDt?.DtTm) ?? dateOnly(ntry.ValDt?.Dt ?? ntry.ValDt?.DtTm);
-      if (PENDING.has(statusOf(ntry)) || !amount || !bookingDate) { skipped++; continue; }
+      if (!amount || !bookingDate) { skipped++; clean = false; continue; }
       const out = amount.startsWith("-");
       const details = arr(ntry.NtryDtls).flatMap((d: Node) => arr(d?.TxDtls)) as Node[];
       const tx = details[0];
@@ -153,12 +164,13 @@ export function readCamt(xml: string): BankFile {
       const counterpartyIban = ibanOf(out ? parties.CdtrAcct : parties.DbtrAcct); // as written, for the id
       const checkedIban = entryCounterpartyIban(ntry);
       const description = batchText(details.map(remittance)) || cleanText(textOf(ntry.AddtlNtryInf)) || "(no description)";
-      const ccy = currencyCode(ntry.Amt && typeof ntry.Amt === "object" ? ntry.Amt["@_Ccy"] : undefined) ?? currency;
+      const ccy = amountCurrency(ntry);
+      if (ccy !== statementCurrency) clean = false;
       transactions.push({
         bookingDate,
         valueDate: dateOnly(ntry.ValDt?.Dt ?? ntry.ValDt?.DtTm),
         amount,
-        currency: ccy,
+        currency: ccy ?? currency,
         description,
         counterparty,
         ...(checkedIban ? { counterpartyIban: checkedIban } : {}),
@@ -172,13 +184,16 @@ export function readCamt(xml: string): BankFile {
         candidates.push({ id: ref && ref !== "NOTPROVIDED" ? ref : hashId(fields), fields });
       }
     }
-    // Balance after each booking, from the opening balance, when the bookings run in date order and add up to
-    // the closing balance (otherwise none is given rather than a wrong one).
+    // Balances certify only a complete, single-currency statement reconciled in booking order.
     const own = transactions.slice(start);
-    if (opening !== undefined && own.length > 0 && own.every((t, i) => i === 0 || own[i - 1].bookingDate <= t.bookingDate)) {
-      let running = opening;
+    if (clean && opening?.currency === statementCurrency && closing?.currency === statementCurrency
+        && own.every((t, i) => i === 0 || own[i - 1].bookingDate <= t.bookingDate)) {
+      let running = opening.amount;
       const after = own.map((t) => (running = addAmounts(running, t.amount)));
-      if (closing === undefined || sameAmount(running, closing)) own.forEach((t, i) => { t.balance = after[i]; });
+      if (sameAmount(running, closing.amount)) own.forEach((t, i) => {
+        t.balance = after[i];
+        t.balanceChecked = true;
+      });
     }
   }
 

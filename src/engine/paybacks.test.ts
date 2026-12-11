@@ -305,7 +305,7 @@ test("switched off, the limits of a link are the same as switched on", () => {
   assert.deepEqual(off.transactions.find((p) => p.id === "back")?.paysBack, [link("meal", 50)]);
 });
 
-test("phone dormant links adjust no amounts, their errors stay visible and writes validate the full ledger", async () => {
+test("phone dormant links adjust no amounts and the full-ledger diagnostic reports errors", async () => {
   const { buildDashboard: buildPhone, validatePaybackLinks } = await import("./index.js");
   const phoneLedger = { transferContext: [], accounts: [], excludedPaymentIds: ["omitted"], importSpans: [] };
   const transactions = [
@@ -366,4 +366,62 @@ test("omitted payers report suspensions and invalid targets without contributing
   const accidentallyPresent = { ...input, transactions: [target, omitted] };
   assert.deepEqual(buildPhone(buildDashboardSource(accidentallyPresent)), live);
   assert.deepEqual(validatePaybackLinks(accidentallyPresent), live.paybacksIgnored);
+});
+
+test("live phone builds ignore links to a withdrawal and a folded conversion without changing amounts", async () => {
+  const { buildDashboard: buildPhone } = await import("./index.js");
+  const transactions = [
+    pay("withdrawal", -40, undefined, { accountId: "bank", counterparty: "Geldautomat Fiktivbank" }),
+    ...[pay("purchase", -100, undefined, { currency: "USD" }), ...conversions("purchase", -90)]
+      .map(row => ({ ...row, accountId: "paypal" })),
+    pay("payer", 55, "2026-01-03", { accountId: "bank", paysBack: [link("withdrawal", 15), link("purchase-eur", 20)] }),
+  ];
+  const input = {
+    categories, today: "2026-01-04", transactions, receipts: [],
+    phoneLedger: { accounts: [], transferContext: [], excludedPaymentIds: [], importSpans: [] },
+  };
+  const live = buildPhone(buildDashboardSource(input));
+  const unlinked = buildPhone(buildDashboardSource({ ...input, transactions: transactions.map(({ paysBack, ...row }) => row) }));
+  const { paybacksIgnored, ...amounts } = live;
+  assert.deepEqual(paybacksIgnored, [
+    { from: "payer", to: "withdrawal", reason: "target-withdrawal" },
+    { from: "payer", to: "purchase-eur", reason: "target-not-counted" },
+  ]);
+  assert.deepEqual(amounts, unlinked);
+});
+
+test("dropping all suspended links leaves every total unchanged across cutoff and PayPal coverage", async () => {
+  const { buildDashboard: buildPhone } = await import("./index.js");
+  for (const today of ["2026-02-04", "2026-02-06"]) {
+    for (const isIncluded of [false, true]) {
+      const scope = { accountId: "bank" };
+      const transactions = [
+        pay("debit", -62, "2026-02-02", { ...scope, counterparty: "PayPal", categorySource: "learned" }),
+        pay("future", -30, "2026-02-05", scope),
+        pay("active", -50, "2026-02-01", scope),
+        pay("omitted", -40, "2026-02-01", scope),
+        pay("payer", 80, "2026-02-03", { ...scope, paysBack: [
+          link("debit", 20), link("future", 15), link("active", 10), link("omitted", 5),
+        ] }),
+      ];
+      const omittedPayer = pay("omitted-payer", 20, "2026-02-02", { ...scope, paysBack: [link("active", 10)] });
+      const phoneLedger = {
+        accounts: [], transferContext: [omittedPayer], excludedPaymentIds: ["omitted", omittedPayer.id],
+        importSpans: [{ accountId: "paypal", source: "paypal" as const, firstDay: "2026-02-02", lastDay: "2026-02-02", isIncluded }],
+      };
+      const input = {
+        today, transactions, phoneLedger,
+        categories: [...categories, { ...categories[4], id: "own-transfers", name: "Own transfers" }],
+      };
+      const { suspendedPaybacks, ...live } = buildPhone(buildDashboardSource(input));
+      assert.ok(suspendedPaybacks?.length);
+      const strip = (row: SourcePayment) => ({ ...row, paysBack: row.paysBack?.filter(link =>
+        !suspendedPaybacks.some(pair => pair.from === row.id && pair.to === link.payment)) });
+      const { suspendedPaybacks: remaining, ...after } = buildPhone(buildDashboardSource({
+        ...input, transactions: transactions.map(strip), phoneLedger: { ...phoneLedger, transferContext: [strip(omittedPayer)] },
+      }));
+      assert.deepEqual(remaining, []);
+      assert.deepEqual(after, live);
+    }
+  }
 });

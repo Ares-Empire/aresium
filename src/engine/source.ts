@@ -125,7 +125,7 @@ export function unmatchedPaypalConversions(transactions: readonly SourcePayment[
   return counted(checked(transactions)).unmatched;
 }
 
-/** Validate proposed links or a restore against the entire ledger with all imports included. */
+/** Report diagnostics for the entire ledger with all imports included. */
 export function validatePaybackLinks(input: DashboardSourceInput): PaybackIgnored[] {
   const ordered = checked(input.transactions);
   const ledger = input.phoneLedger;
