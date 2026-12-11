@@ -111,19 +111,29 @@ const PENDING = new Set(["PDNG", "INFO", "FUTR"]);
 const statusOf = (ntry: Node) => textOf(ntry.Sts?.Cd ?? ntry.Sts).trim().toUpperCase();
 
 // Opening and final closing booked balances of a statement.
-type Balance = { amount: string | null; currency: string | undefined; day: string | null; intermediate: boolean };
-function balances(stmt: Node): { opening?: Balance; closing?: Balance } {
-  const out: { opening?: Balance; closing?: Balance } = {};
+type Balance = { amount: string | null; currency: string | undefined };
+type StatementBalances = {
+  opening?: Balance; closing?: Balance; openingDay: string | null; closingDay: string | null;
+};
+function balances(stmt: Node): StatementBalances {
+  const out: StatementBalances = { openingDay: null, closingDay: null };
   for (const bal of arr(stmt.Bal) as Node[]) {
     const code = textOf(bal?.Tp?.CdOrPrtry?.Cd).toUpperCase();
     if (code !== "OPBD" && code !== "PRCD" && code !== "CLBD") continue;
     const sign = bal.CdtDbtInd;
     const balance = { amount: sign === "CRDT" || sign === "DBIT" ? signedAmount(bal) : null,
-      currency: amountCurrency(bal),
-      day: dayOf(bal.Dt?.Dt ?? bal.Dt?.DtTm),
-      intermediate: textOf(bal.Tp?.SubTp?.Cd).toUpperCase() === "INTM" };
+      currency: amountCurrency(bal) };
     if (code === "CLBD") out.closing = balance;
     else out.opening ??= balance;
+
+    if (textOf(bal.Tp?.SubTp?.Cd).toUpperCase() === "INTM") continue;
+    const day = dayOf(bal.Dt?.Dt ?? bal.Dt?.DtTm);
+    if (day === null) continue;
+    if (code === "CLBD") {
+      if (out.closingDay === null || day > out.closingDay) out.closingDay = day;
+    } else if (out.openingDay === null || day < out.openingDay) {
+      out.openingDay = day;
+    }
   }
   return out;
 }
@@ -154,11 +164,9 @@ export function readCamt(xml: string): BankFile {
   const oneAccount = accountIds.size === 1 && (!accountIds.has("") || statements.length === 1);
 
   for (const stmt of statements) {
-    const { opening, closing } = balances(stmt);
+    const { opening, closing, openingDay, closingDay } = balances(stmt);
     const from = dayOf(stmt.FrToDt?.FrDtTm ?? stmt.FrToDt?.FrDt);
     const to = dayOf(stmt.FrToDt?.ToDtTm ?? stmt.FrToDt?.ToDt);
-    const openingDay = opening?.intermediate ? null : opening?.day ?? null;
-    const closingDay = closing?.intermediate ? null : closing?.day ?? null;
     const firstDay = from && openingDay ? (from < openingDay ? from : openingDay) : from ?? openingDay;
     const lastDay = to && closingDay ? (to > closingDay ? to : closingDay) : to ?? closingDay;
     const bookingDays: (string | null)[] = [];

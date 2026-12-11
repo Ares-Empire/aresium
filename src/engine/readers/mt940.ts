@@ -191,20 +191,22 @@ export function readMt940(text: string): BankFile {
 
   // Every page points to its chain, including pages that contain no bookings.
   const chains = new Map<number, StatementChain>();
+  const pagesAfterGap = new Set<number>();
   let previous: { accountID?: string; closing?: BalanceField; chain: StatementChain } | undefined;
   for (let index = -1; index <= statement; index++) {
     if (intradayStatements.has(index)) continue;
     const opening = openings.get(index), closing = closings.get(index);
     const priorClosing = previous?.closing;
     const accountID = pageAccounts.get(index);
-    const joins = previous && accountID && previous.accountID === accountID
-      && priorClosing?.intermediate && priorClosing.balance
-      && opening?.intermediate && opening.balance
-      && priorClosing.balance.currency === opening.balance.currency
-      && sameAmount(priorClosing.balance.amount, opening.balance.amount);
-    const chain: StatementChain = (joins ? previous?.chain : undefined) ?? {
+    let chain: StatementChain = {
       start: opening?.intermediate ? null : opening?.day ?? null, end: null, days: [],
     };
+    if (previous && accountID && previous.accountID === accountID
+        && priorClosing?.intermediate && priorClosing.balance && opening?.intermediate && opening.balance) {
+      chain = previous.chain;
+      if (priorClosing.balance.currency !== opening.balance.currency
+          || !sameAmount(priorClosing.balance.amount, opening.balance.amount)) pagesAfterGap.add(index);
+    }
     chain.end = closing?.intermediate ? null : closing?.day ?? null;
     for (const day of dates.get(index) ?? []) chain.days.push(day);
     chains.set(index, chain);
@@ -222,7 +224,7 @@ export function readMt940(text: string): BankFile {
     const statementCurrency = opening?.currency ?? closing?.currency ?? own[0]?.currency;
     const unreadable = unreadableStatements.get(index) ?? 0;
     skippedBookedCount += unreadable;
-    if (opening === null || closing === null) {
+    if (pagesAfterGap.has(index) || opening === null || closing === null) {
       statementProblems.push(statementProblem("mismatch", days, start, end));
       continue;
     }

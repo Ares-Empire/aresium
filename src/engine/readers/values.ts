@@ -131,6 +131,7 @@ export function sepaPaymentText(text: string): string {
 
 export function statementProblem(reason: StatementProblem["reason"], bookingDays: readonly (string | null)[],
                                  start: string | null, end: string | null): StatementProblem {
+  if (start !== null && end !== null && start > end) return { reason };
   const allDated = reason === "skippedBooked" && !bookingDays.includes(null);
   let firstDay = start, lastDay = end;
   for (const day of bookingDays) {
