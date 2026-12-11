@@ -82,12 +82,21 @@ export type LayoutGuess = {
 
 export type BankAccount = { iban?: string; name?: string; currency?: string };
 
+export type StatementProblem = {
+  reason: "skippedBooked" | "mismatch";
+  // Each absent day leaves that end of the range open.
+  firstDay?: string;
+  lastDay?: string;
+};
+
 export type BankFile = {
   format: BankFormat;
   bank?: { id: string; name: string }; // the known layout or bank, when recognised
   account?: BankAccount;
   transactions: BankTxn[];
-  skipped?: number; // rows that were not booked payments (pending, totals, empty)
+  skipped?: number; // all skipped rows, including pending payments and notices
+  skippedBookedCount?: number; // unreadable booked entries omitted from CAMT or MT940 transactions
+  statementProblems?: StatementProblem[];
   layout?: CsvLayout; // the CSV layout used, for the app to save or show
   encoding?: string;
   needsLayout?: LayoutGuess; // an unknown CSV: confirm a layout, then read again with it

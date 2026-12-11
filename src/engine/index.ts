@@ -55,7 +55,7 @@ export { readCamt } from "./readers/camt.js";
 export { readMt940 } from "./readers/mt940.js";
 export { BANK_PROFILES } from "./readers/profiles.js";
 export type { BankProfile } from "./readers/profiles.js";
-export type { BankFile, BankTxn, CsvLayout, LayoutGuess, ColumnInfo } from "./readers/types.js";
+export type { BankFile, BankTxn, StatementProblem, CsvLayout, LayoutGuess, ColumnInfo } from "./readers/types.js";
 // ── end of bank files ─────────────────────────────────────────────────────────────────────────────────────
 
 // ── Unknown banks (brief 20): readings to choose from, and a layout people can send us ──────────────────────

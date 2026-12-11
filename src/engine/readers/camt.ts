@@ -15,8 +15,8 @@ import { XMLParser } from "fast-xml-parser";
 import { currencyCode, parseAmount } from "../../import/util.js";
 import { hashId, withOccurrences, type IdCandidate } from "./ids.js";
 import { accountName, BankFileError } from "./table.js";
-import { addAmounts, cleanText, negate, normalizeIban, parseAmountStrict, sameAmount } from "./values.js";
-import type { BankAccount, BankFile, BankTxn } from "./types.js";
+import { addAmounts, cleanText, negate, normalizeIban, parseAmountStrict, sameAmount, statementProblem } from "./values.js";
+import type { BankAccount, BankFile, BankTxn, StatementProblem } from "./types.js";
 
 const parser = new XMLParser({
   ignoreAttributes: false,
@@ -38,10 +38,14 @@ function textOf(node: unknown): string {
   return node == null || typeof node === "object" ? "" : String(node);
 }
 
-const dateOnly = (value: unknown) => {
+const dayOf = (value: unknown) => {
   const v = textOf(value).trim();
-  return /^\d{4}-\d{2}-\d{2}/.test(v) ? `${v.slice(0, 10)}T00:00:00.000Z` : null;
+  if (!/^\d{4}-\d{2}-\d{2}/.test(v)) return null;
+  const day = v.slice(0, 10);
+  const date = new Date(`${day}T00:00:00.000Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().startsWith(day + "T") ? day : null;
 };
+const midnight = (day: string) => `${day}T00:00:00.000Z`;
 
 // A party's name in .001.02 (<Cdtr><Nm>) and from .001.04 on (<Cdtr><Pty><Nm>).
 const nameOf = (party: Node | undefined): string => cleanText(textOf(party?.Nm) || textOf(party?.Pty?.Nm));
@@ -107,16 +111,29 @@ const PENDING = new Set(["PDNG", "INFO", "FUTR"]);
 const statusOf = (ntry: Node) => textOf(ntry.Sts?.Cd ?? ntry.Sts).trim().toUpperCase();
 
 // Opening and final closing booked balances of a statement.
-type Balance = { amount: string; currency: string | undefined };
-function balances(stmt: Node): { opening?: Balance; closing?: Balance } {
-  const out: { opening?: Balance; closing?: Balance } = {};
+type Balance = { amount: string | null; currency: string | undefined };
+type StatementBalances = {
+  opening?: Balance; closing?: Balance; openingDay: string | null; closingDay: string | null;
+};
+function balances(stmt: Node): StatementBalances {
+  const out: StatementBalances = { openingDay: null, closingDay: null };
   for (const bal of arr(stmt.Bal) as Node[]) {
     const code = textOf(bal?.Tp?.CdOrPrtry?.Cd).toUpperCase();
-    const amount = signedAmount(bal);
-    if (!amount) continue;
-    const balance = { amount, currency: amountCurrency(bal) };
-    if ((code === "OPBD" || code === "PRCD") && out.opening === undefined) out.opening = balance;
+    if (code !== "OPBD" && code !== "PRCD" && code !== "CLBD") continue;
+    const sign = bal.CdtDbtInd;
+    const balance = { amount: sign === "CRDT" || sign === "DBIT" ? signedAmount(bal) : null,
+      currency: amountCurrency(bal) };
     if (code === "CLBD") out.closing = balance;
+    else out.opening ??= balance;
+
+    if (textOf(bal.Tp?.SubTp?.Cd).toUpperCase() === "INTM") continue;
+    const day = dayOf(bal.Dt?.Dt ?? bal.Dt?.DtTm);
+    if (day === null) continue;
+    if (code === "CLBD") {
+      if (out.closingDay === null || day > out.closingDay) out.closingDay = day;
+    } else if (out.openingDay === null || day < out.openingDay) {
+      out.openingDay = day;
+    }
   }
   return out;
 }
@@ -131,6 +148,8 @@ export function readCamt(xml: string): BankFile {
 
   const transactions: Omit<BankTxn, "externalId">[] = [];
   const candidates: IdCandidate[] = [];
+  const statementProblems: StatementProblem[] = [];
+  let skippedBookedCount = 0;
   let iban = "", bic = "", bankName = "", currency = "EUR", skipped = 0;
   const accountIds = new Set<string>();
   for (const stmt of statements) {
@@ -145,15 +164,23 @@ export function readCamt(xml: string): BankFile {
   const oneAccount = accountIds.size === 1 && (!accountIds.has("") || statements.length === 1);
 
   for (const stmt of statements) {
-    const { opening, closing } = balances(stmt);
+    const { opening, closing, openingDay, closingDay } = balances(stmt);
+    const from = dayOf(stmt.FrToDt?.FrDtTm ?? stmt.FrToDt?.FrDt);
+    const to = dayOf(stmt.FrToDt?.ToDtTm ?? stmt.FrToDt?.ToDt);
+    const firstDay = from && openingDay ? (from < openingDay ? from : openingDay) : from ?? openingDay;
+    const lastDay = to && closingDay ? (to > closingDay ? to : closingDay) : to ?? closingDay;
+    const bookingDays: (string | null)[] = [];
     const statementCurrency = currencyCode(textOf(stmt.Acct?.Ccy)) ?? currency;
-    let clean = oneAccount && statementCurrency === currency;
+    let skippedBooked = false;
     const start = transactions.length;
     for (const ntry of arr(stmt.Ntry) as Node[]) {
       if (PENDING.has(statusOf(ntry))) { skipped++; continue; }
       const amount = signedAmount(ntry);
-      const bookingDate = dateOnly(ntry.BookgDt?.Dt ?? ntry.BookgDt?.DtTm) ?? dateOnly(ntry.ValDt?.Dt ?? ntry.ValDt?.DtTm);
-      if (!amount || !bookingDate) { skipped++; clean = false; continue; }
+      const valueDay = dayOf(ntry.ValDt?.Dt ?? ntry.ValDt?.DtTm);
+      const bookingDay = dayOf(ntry.BookgDt?.Dt ?? ntry.BookgDt?.DtTm) ?? valueDay;
+      bookingDays.push(bookingDay);
+      if (!amount || !bookingDay) { skipped++; skippedBookedCount++; skippedBooked = true; continue; }
+      const bookingDate = midnight(bookingDay);
       const out = amount.startsWith("-");
       const details = arr(ntry.NtryDtls).flatMap((d: Node) => arr(d?.TxDtls)) as Node[];
       const tx = details[0];
@@ -165,10 +192,11 @@ export function readCamt(xml: string): BankFile {
       const checkedIban = entryCounterpartyIban(ntry);
       const description = batchText(details.map(remittance)) || cleanText(textOf(ntry.AddtlNtryInf)) || "(no description)";
       const ccy = amountCurrency(ntry);
-      if (ccy !== statementCurrency) clean = false;
+      // Keep other-currency bookings as before, but they cannot be included in this currency's reconciliation.
+      if (ccy !== statementCurrency) skippedBooked = true;
       transactions.push({
         bookingDate,
-        valueDate: dateOnly(ntry.ValDt?.Dt ?? ntry.ValDt?.DtTm),
+        valueDate: valueDay ? midnight(valueDay) : null,
         amount,
         currency: ccy ?? currency,
         description,
@@ -184,17 +212,31 @@ export function readCamt(xml: string): BankFile {
         candidates.push({ id: ref && ref !== "NOTPROVIDED" ? ref : hashId(fields), fields });
       }
     }
-    // Balances certify only a complete, single-currency statement reconciled in booking order.
-    const own = transactions.slice(start);
-    if (clean && opening?.currency === statementCurrency && closing?.currency === statementCurrency
-        && own.every((t, i) => i === 0 || own[i - 1].bookingDate <= t.bookingDate)) {
-      let running = opening.amount;
-      const after = own.map((t) => (running = addAmounts(running, t.amount)));
-      if (sameAmount(running, closing.amount)) own.forEach((t, i) => {
-        t.balance = after[i];
-        t.balanceChecked = true;
-      });
+    if ((opening && (!opening.amount || !opening.currency)) || (closing && (!closing.amount || !closing.currency))) {
+      statementProblems.push(statementProblem("mismatch", bookingDays, firstDay, lastDay));
+      continue;
     }
+    if (skippedBooked) {
+      statementProblems.push(statementProblem("skippedBooked", bookingDays, firstDay, lastDay));
+      continue;
+    }
+    // A missing or differently denominated balance gives no comparable total.
+    if (!opening?.amount || !closing?.amount
+        || opening.currency !== statementCurrency || closing.currency !== statementCurrency) continue;
+    const own = transactions.slice(start);
+    let running = opening.amount;
+    const after = own.map((t) => (running = addAmounts(running, t.amount)));
+    if (!sameAmount(running, closing.amount)) {
+      statementProblems.push(statementProblem("mismatch", bookingDays, firstDay, lastDay));
+      continue;
+    }
+    // Only a single-account statement in booking order can certify per-booking balances.
+    if (!oneAccount || statementCurrency !== currency
+        || !own.every((t, i) => i === 0 || own[i - 1].bookingDate <= t.bookingDate)) continue;
+    own.forEach((t, i) => {
+      t.balance = after[i];
+      t.balanceChecked = true;
+    });
   }
 
   const ids = withOccurrences(candidates);
@@ -205,5 +247,7 @@ export function readCamt(xml: string): BankFile {
     account,
     transactions: transactions.map((t, i) => ({ externalId: ids[i], ...t })),
     skipped,
+    ...(skippedBookedCount ? { skippedBookedCount } : {}),
+    ...(statementProblems.length ? { statementProblems } : {}),
   };
 }

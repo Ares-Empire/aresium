@@ -1,3 +1,5 @@
+import type { StatementProblem } from "./types.js";
+
 // Reading single cells: dates and amounts in a stated format, IBANs, and header names for comparison.
 // Strict on purpose: the layout guesser decides what a column holds by which of these accept its values.
 
@@ -125,4 +127,21 @@ export function sepaPaymentText(text: string): string {
   const start = keys[svwz].index! + 5;
   const end = keys[svwz + 1]?.index ?? text.length;
   return cleanText(text.slice(start, end));
+}
+
+export function statementProblem(reason: StatementProblem["reason"], bookingDays: readonly (string | null)[],
+                                 start: string | null, end: string | null): StatementProblem {
+  if (start !== null && end !== null && start > end) return { reason };
+  const allDated = reason === "skippedBooked" && !bookingDays.includes(null);
+  let firstDay = start, lastDay = end;
+  for (const day of bookingDays) {
+    if (!day) continue;
+    if (firstDay === null || day < firstDay) firstDay = day;
+    if (lastDay === null || day > lastDay) lastDay = day;
+  }
+  return {
+    reason,
+    ...((start !== null || allDated) && firstDay !== null ? { firstDay } : {}),
+    ...((end !== null || allDated) && lastDay !== null ? { lastDay } : {}),
+  };
 }

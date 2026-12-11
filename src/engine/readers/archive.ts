@@ -62,6 +62,10 @@ export function readArchive(texts: string[], read: (text: string) => BankFile): 
       }
     } else payments.set(txn.externalId, txn);
   }
+  const statementProblems = files.flatMap(({ file }) => file.statementProblems ?? []);
+  const skippedBookedCount = files.reduce((n, { file }) => n + (file.skippedBookedCount ?? 0), 0);
   return { ...files[0].file, transactions: [...payments.values()].sort((a, b) => a.bookingDate.localeCompare(b.bookingDate)),
-    skipped: files.reduce((n, { file }) => n + (file.skipped ?? 0), 0) };
+    skipped: files.reduce((n, { file }) => n + (file.skipped ?? 0), 0),
+    ...(skippedBookedCount ? { skippedBookedCount } : {}),
+    ...(statementProblems.length ? { statementProblems } : {}) };
 }
